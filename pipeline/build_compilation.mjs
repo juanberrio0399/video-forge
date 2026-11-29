@@ -9,6 +9,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { entradaMusica } from "./lib/musica.mjs";
+import { banderas, hayGuion } from "./lib/transformacion.mjs";
 
 const [niche, voicemapPath, timingPath, voicePath, outPath, format = "16:9"] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -59,10 +61,19 @@ const durOf = (i) => { const b = (timing.beats || []).find((x) => x.index === i)
 function hasAudio(p) { try { return execSync(`ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "${p}"`).toString().trim().length > 0; } catch { return false; } }
 
 // ¿Hay voz? (ASMR PURO no lleva narración -> voice.wav no existe). Define si la pieza es
-// narrada o de puro sonido, y qué transformación declaramos para la puerta de compliance.
+// narrada o de puro sonido.
 const hasVoice = (() => { try { return !!voicePath && fs.existsSync(voicePath) && fs.statSync(voicePath).size > 2000 && profile.voice > 0; } catch { return false; } })();
 const work = "comp"; fs.mkdirSync(work, { recursive: true });
-const manifest = { niche, format, clips: [], transform: { narration: hasVoice, editing: true, original_script: true, sound_design: !!profile.keepAudio } };
+// Las banderas de transformación NO se declaran aquí: se calculan al final con lo que de verdad
+// se hizo (lib/transformacion.mjs) y el manifiesto se escribe recién entonces.
+const manifest = { niche, format, clips: [], transform: null };
+function durVoz() {
+  if (!hasVoice) return 0;
+  // Si ffprobe no responde, la duracion que dejo el TTS en el timing (suma de los beats).
+  const delTiming = () => (timing.beats || []).reduce((a, b) => a + (Number(b && b.dur) || 0), 0);
+  try { return parseFloat(execSync(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${voicePath}"`, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim()) || delTiming(); }
+  catch { return delTiming(); }
+}
 
 async function dl(url, dest) {
   const r = await fetch(url, { signal: AbortSignal.timeout(30000), redirect: "follow" });
@@ -288,8 +299,16 @@ for (let i = 0; i < beats.length; i++) {
   try { const r = await makeClip(i); if (r) { parts.push(path.resolve(r.out).replace(/\\/g, "/")); durs.push(r.dur); console.log(`  clip ${i} ${r.dur}s`); } }
   catch (e) { console.log(`  error clip ${i}: ${e.message}`); }
 }
-fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
-if (!parts.length) { console.error("Sin clips (¿faltan API keys de stock?) -> no armo la compilación."); process.exit(1); }
+// La musica de fondo entra al manifiesto como un material mas (lib/musica.mjs): la puerta de
+// compliance revisa su licencia. Sin music.json queda "unknown" y la puerta bloquea.
+const usaMusica = profile.music > 0 && fs.existsSync("music.mp3");
+if (usaMusica) { const mu = entradaMusica("."); if (mu) manifest.clips.push(mu); }
+if (!parts.length) {
+  // Se deja el manifiesto (sin transformación) para poder ver qué se intentó; la corrida para aquí.
+  manifest.transform = banderas({ voz: 0, clips: 0, guion: false, camaSonido: false });
+  fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
+  console.error("Sin clips (¿faltan API keys de stock?) -> no armo la compilación."); process.exit(1);
+}
 
 // Unir con transiciones (xfade).
 const silent = `${work}/silent.mp4`;
@@ -311,10 +330,13 @@ if (parts.length === 1) {
 // con acrossfade (misma duración TD que el xfade de video) para que quede en sync.
 // Best-effort: si algo falla, seguimos con narración+música y no rompemos la producción.
 let ambient = null;
+// camaReal = se mezcló una cama/acentos de diseño de sonido (Freesound o biblioteca). El respaldo
+// con el audio original de los clips NO cuenta como diseño de sonido propio.
+let camaReal = false;
 if (profile.keepAudio) {
   const totalDur = Math.max(4, durs.reduce((a, b) => a + b, 0) - Math.max(0, durs.length - 1) * TD);
   // 1) LO PRINCIPAL: mezcla ASMR profesional por paleta (biblioteca curada o Freesound en vivo).
-  try { ambient = await buildAsmrRelaxMix(totalDur); }
+  try { ambient = await buildAsmrRelaxMix(totalDur); camaReal = !!ambient; }
   catch (e) { console.log("  (aviso) mezcla ASMR falló: " + e.message); ambient = null; }
   // 2) Respaldo (sin key o si falla): el audio ORIGINAL de los clips, nivelado.
   if (!ambient) {
@@ -341,7 +363,7 @@ if (profile.keepAudio) {
 } else {
   // Nichos NARRADOS (narrativas/ciencia): su propia identidad de sonido (cama + stingers).
   const totalDur = Math.max(4, durs.reduce((a, b) => a + b, 0) - Math.max(0, durs.length - 1) * TD);
-  try { ambient = await buildNarrationSound(totalDur, durs); }
+  try { ambient = await buildNarrationSound(totalDur, durs); camaReal = !!ambient; }
   catch (e) { console.log("  (aviso) sonido de narrativa falló: " + e.message); ambient = null; }
 }
 
@@ -349,7 +371,7 @@ if (profile.keepAudio) {
 // respeta los volúmenes por nicho (en ASMR el ambiente/sonido manda; en ASMR PURO no hay voz).
 const ins = [`-i "${silent}"`]; const mix = []; let fc = ""; let idx = 1;
 if (hasVoice) { ins.push(`-i "${voicePath}"`); fc += `[${idx}:a]volume=${profile.voice}[vo];`; mix.push("[vo]"); idx++; }
-if (fs.existsSync("music.mp3")) { ins.push(`-stream_loop -1 -i music.mp3`); fc += `[${idx}:a]volume=${profile.music}[mu];`; mix.push("[mu]"); idx++; }
+if (usaMusica) { ins.push(`-stream_loop -1 -i music.mp3`); fc += `[${idx}:a]volume=${profile.music}[mu];`; mix.push("[mu]"); idx++; }
 if (ambient) { ins.push(`-i "${ambient}"`); fc += `[${idx}:a]volume=${profile.amb}[am];`; mix.push("[am]"); idx++; }
 const LN = "loudnorm=I=-14:TP=-1.5:LRA=11"; // loudness estándar de YouTube: ni bajo ni saturado
 if (!mix.length) {
@@ -361,4 +383,10 @@ if (!mix.length) {
   fc += `${mix.join("")}amix=inputs=${mix.length}:duration=first:dropout_transition=0:normalize=0,${LN}[aout]`;
   execSync(`ffmpeg -y ${ins.join(" ")} -filter_complex "${fc}" -map 0:v -map "[aout]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "${outPath}"`, { stdio: "inherit" });
 }
+// Manifiesto AL FINAL: ya están todos los créditos (clips, música, Freesound/biblioteca) y las
+// banderas de transformación salen de lo que se hizo, no de lo que se pensaba hacer.
+const vozSeg = durVoz();
+manifest.transform = banderas({ voz: vozSeg, clips: parts.length, guion: hayGuion(beats), camaSonido: camaReal && !!ambient && profile.amb > 0 });
+fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
+console.log(`Transformación calculada: ${JSON.stringify(manifest.transform)} (voz ${vozSeg.toFixed(1)}s, ${parts.length} clips)`);
 console.log(`Compilación lista -> ${outPath} (${parts.length} clips ${format}, nicho ${niche}, ${hasVoice ? "narrado" : "SIN voz / ASMR puro"}). Manifiesto: compilation_manifest.json`);

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       niche:
-        description: "Nicho (satisfying / narrativas / ciencia_humor / naturaleza_relax)"
+        description: "Nicho (animales_tiernos / satisfying / naturaleza_relax / tendencia_global / narrativas / ciencia_humor)"
         default: "satisfying"
       variant:
         description: "puro = ASMR sin voz (solo sonido+visual) · narrado = con narración suave"
@@ -137,9 +137,14 @@ jobs:
         if: ${{ env.SKIP != '1' && env.VARIANT != 'puro' }}
         run: python pipeline/tts_kokoro.py voicemap.json voice.wav 0 1
 
-      - name: Musica de fondo (calm)
+      - name: Musica de fondo (generada, sin atribucion)
         if: ${{ env.SKIP != '1' }}
-        run: npx --yes wrangler@4 r2 object get "$BUCKET/music/cinematic.mp3" --file=music.mp3 --remote 2>/dev/null || echo "sin musica"
+        # Antes bajaba de R2 la pista "cinematic" (Kevin MacLeod, CC-BY sin credito). Ahora la cama la
+        # genera ffmpeg y deja music.json (licencia "original") para la puerta de compliance.
+        # Compilaciones largas: 15 min de cama para no repetirla; Shorts: los 180 s por defecto.
+        run: |
+          SEG=180; [ "$KIND" != "short" ] && SEG=900
+          node pipeline/ambient_bed.mjs music.mp3 "$SEG" || echo "sin musica"
 
       - name: Biblioteca ASMR curada (si existe en R2)
         if: ${{ env.SKIP != '1' }}
@@ -173,10 +178,12 @@ jobs:
           TITLE=$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync("voicemap.json","utf8")).title||"Oddly Satisfying")}catch(e){process.stdout.write("Oddly Satisfying")}')
           GROWTH_TONE=suave PLAYLIST_URL="$PLAYLIST_URL" node pipeline/publish_package.mjs voicemap.json voice.wav.timing.json "$TITLE" publish
 
-      - name: Marcar como Short (#Shorts)
+      - name: Marcar como Short (#Shorts + etiquetas del nicho)
         if: ${{ env.SKIP != '1' && env.KIND == 'short' }}
         run: |
-          node -e 'const fs=require("fs");const p="publish/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));let t=(j.title||"Oddly Satisfying").replace(/#shorts/ig,"").trim();j.title=(t.slice(0,88)+" #Shorts").slice(0,100);j.description="#Shorts #ASMR #satisfying\n\n"+(j.description||"");if(Array.isArray(j.tags))j.tags=["shorts","asmr","satisfying","oddlysatisfying"].concat(j.tags).filter((v,i,a)=>a.indexOf(v)===i).slice(0,30);fs.writeFileSync(p,JSON.stringify(j,null,2));console.log("marcado #Shorts:",j.title)'
+          # Hashtags y tags POR NICHO (pipeline/lib/oddly_tags.mjs): animales = datos curiosos, sin #asmr;
+          # #asmr solo en satisfying puro. Antes todo Short salia con la etiqueta de ASMR fija.
+          node --input-type=module -e 'import fs from "node:fs";import { etiquetasOddly, unirTags } from "./pipeline/lib/oddly_tags.mjs";const p="publish/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));const e=etiquetasOddly(process.env.NICHE,process.env.VARIANT);let t=(j.title||"Oddly Loop").replace(/#shorts/ig,"").trim();j.title=(t.slice(0,88)+" #Shorts").slice(0,100);j.description=e.hashtags+"\n\n"+(j.description||"");j.tags=unirTags(e.tags,j.tags);fs.writeFileSync(p,JSON.stringify(j,null,2));console.log("marcado #Shorts:",j.title,"|",e.hashtags)'
 
       - name: Subir a Oddly Loop (PRIVADO)
         if: ${{ env.SKIP != '1' }}
