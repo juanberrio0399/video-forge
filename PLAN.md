@@ -23,6 +23,8 @@ Meta: que Oddly encuentre un formato que el algoritmo distribuya. YPP es la cons
 | Puerta de licencias | `compliance_check.mjs` + `channel/auto2/sources.seed.json` | antes de subir |
 | Subida privada + mejor franja libre | `youtube_upload.mjs`, `best_slot.mjs` | tras producir |
 | Medición: episodios, score, A/B, retención | `episodes.yml` y la cadena diaria (ver README) | diario |
+| Retención por video de TODOS los Shorts (% visto, segundos vistos, vistas engaged) además de las 15 curvas | `retention.yml` → `retention.mjs` (`per_video` en `channel/retention.json` y `channel/auto2/retention.json`) → episodios y score | diario |
+| Biblioteca de ganchos medida (solo Oddly): plantilla, n, tasa de hits, lift, % visto, usar/evitar | `hooks.yml` → `hook_library.mjs` → R2 `channel/auto2/hook_library.json`; la leen `compilation_script.mjs` y el banco de creativos | diario |
 | Mando e interfaz | Worker `bot/` + Mini App en Telegram; R2 `video-forge` es la memoria | siempre |
 
 La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json` (Oddly) y `channel/state.json` (Data Lens). Los `*.seed.json` del repo solo se usan si R2 no responde.

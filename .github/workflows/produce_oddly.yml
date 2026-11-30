@@ -118,6 +118,9 @@ jobs:
           # titles.json se queda corto (solo lo escribe este workflow y las corridas paralelas se pisan):
           # se suman los titulos del inventario real del canal (auto2_state.json, paso de aprendizaje).
           node -e 'const fs=require("fs");const r=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch(e){return d}};let u=r("oddly_titles.json",[]);if(!Array.isArray(u))u=[];const s=r("auto2_state.json",{});const l=Array.isArray(s.list)?s.list.map(v=>v&&v.title).filter(Boolean):[];const t=[...new Set([...u,...l])];fs.writeFileSync("oddly_titles.json",JSON.stringify(t));console.log(`titulos usados: ${t.length} (${u.length} de titles.json + inventario)`)' || true
+          # Biblioteca de ganchos medida (hooks.yml). Si falta, '{}' y el prompt queda como antes.
+          # Reversa rapida: quitar esta linea deja el guion exactamente como hoy.
+          npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/hook_library.json" --file=hook_library.json --remote 2>/dev/null || echo '{}' > hook_library.json
           if node pipeline/compilation_script.mjs "$NICHE" voicemap.json "$VARIANT" "$KIND" 2> guion_err.txt; then
             cat guion_err.txt >&2
             echo "guion ok"
