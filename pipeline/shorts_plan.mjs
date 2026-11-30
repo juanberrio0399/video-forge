@@ -5,15 +5,23 @@
 // Uso: node pipeline/shorts_plan.mjs <voicemap.json> <timing.json> <plan_out.json>
 import fs from "node:fs";
 import { TEXT_MODELS } from "./_models.mjs";
+import { readTiming } from "./lib/shorts_timing.mjs";
 
 const [voicemapPath, timingPath, planOut] = process.argv.slice(2);
 const KEY = process.env.GEMINI_API_KEY;
 
+// Sin tiempos del video no hay momentos reales que proponer: se para aqui, antes
+// de llamar a la IA y sin escribir plan.json (codigo 3 = "no hay nada que analizar").
+const timing = readTiming(timingPath);
+if (!timing) {
+  console.log("SIN TIEMPOS: no hay timing.json válido para este video; no propongo shorts.");
+  process.exit(3);
+}
+
 const vm = JSON.parse(fs.readFileSync(voicemapPath, "utf8"));
-const timing = fs.existsSync(timingPath) ? JSON.parse(fs.readFileSync(timingPath, "utf8")) : { beats: [] };
 const vmBeats = vm.beats || vm;
-const tBeats = timing.beats || [];
-const total = timing.total || (tBeats.length ? tBeats[tBeats.length - 1].end : 0);
+const tBeats = timing.beats;
+const total = timing.total;
 
 // Transcripcion con timestamps por beat (para que la IA elija momentos reales).
 const lines = vmBeats.map((b, i) => {
