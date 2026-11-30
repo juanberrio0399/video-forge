@@ -1,6 +1,6 @@
 {
-  "rules": "SOLO fuentes con licencia comercial: stock gratis, CC-BY/CC0, o dominio público. NUNCA clips ajenos sin licencia (Twitch/Kick/YouTube de terceros/TikTok). CC-BY exige atribución. NO se aceptan CC-BY-SA (share-alike) ni CC-NC (no comercial). Cada compilación DEBE agregar valor original (narración IA + edición + ranking) = transformador.",
-  "allow_licenses": ["pexels", "pixabay", "coverr", "mixkit", "videvo-free", "mazwai", "vidsplay", "dareful", "cc0", "cc-by", "public-domain", "nasa"],
+  "rules": "SOLO fuentes con licencia comercial: stock gratis, CC-BY/CC0, o dominio público. NUNCA clips ajenos sin licencia (Twitch/Kick/YouTube de terceros/TikTok). CC-BY exige atribución. NO se aceptan CC-BY-SA (share-alike) ni CC-NC (no comercial). Cada compilación DEBE agregar valor original (narración IA + edición + ranking) = transformador. Licencia 'original' = sonido generado por el pipeline (pipeline/ambient_bed.mjs, ffmpeg lavfi): sin derechos de terceros; solo ese script la escribe en music.json.",
+  "allow_licenses": ["pexels", "pixabay", "coverr", "mixkit", "videvo-free", "mazwai", "vidsplay", "dareful", "cc0", "cc-by", "public-domain", "nasa", "original"],
   "deny_licenses": ["cc-by-sa", "cc-nc", "cc-nd", "unknown", ""],
   "deny_sources": ["youtube-reupload", "twitch-clip", "kick-clip", "tiktok-repost", "instagram-repost", "unknown"],
   "sources": [
@@ -74,6 +74,13 @@
         { "name": "Lluvia en ventana", "bed": "rain on window", "accents": ["distant thunder soft"] }
       ],
       "short": { "min_beats": 7, "max_beats": 10, "clip_sec": 7 }
+    },
+    "tendencia_global": {
+      "label": "Animales y paisajes en tendencia",
+      "note": "Temas en tendencia en otros paises (pipeline/trend_topics.mjs). Se producen como un_hecho narrado por produce_oddly.yml; sin perfil propio en build_compilation = perfil narrado por defecto. Las queries son las de TEMAS de trend_topics.mjs.",
+      "sources": ["pexels", "pixabay"],
+      "queries": ["funny dog", "funny cat", "baby animals", "parrot bird", "horse", "panda bear", "ocean waves", "sunset timelapse", "snow winter", "mountain landscape drone", "city night timelapse", "rain storm lightning", "aurora night sky stars", "waterfall forest"],
+      "short": { "min_beats": 3, "max_beats": 4, "clip_sec": 5 }
     }
   }
 }

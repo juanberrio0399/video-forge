@@ -51,8 +51,8 @@ jobs:
           node-version: "22"
       - name: Instalar ffmpeg + fuentes
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation
-      - name: Música de fondo (opcional)
-        run: npx --yes wrangler@4 r2 object get "$BUCKET/music/cinematic.mp3" --file=music.mp3 --remote 2>/dev/null || echo "sin musica"
+      - name: Música de fondo (generada, sin atribución)
+        run: node pipeline/ambient_bed.mjs music.mp3 || echo "sin musica"
       - name: Clipear el mejor momento NASA -> short 9:16
         run: node pipeline/clip_nasa_short.mjs "$TOPIC" "$NICHE" short.mp4
       - name: PUERTA de compliance
