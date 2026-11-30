@@ -42,3 +42,9 @@ jobs:
           node pipeline/hooks.mjs ep2.json ret2.json hyp.json hooks_auto2.json
           npx --yes wrangler@4 r2 object put "$BUCKET/channel/auto2/hooks.json" --file=hooks_auto2.json --remote --content-type application/json
           npx --yes wrangler@4 r2 object put "$BUCKET/channel/brain/hypotheses.json" --file=hyp.json --remote --content-type application/json
+          # Biblioteca de ganchos medida (SOLO Oddly): plantilla, n, tasa de hits, lift, % visto, estado.
+          # Sin plantillas (fuente vacía) no se sube: se conserva la de ayer.
+          node pipeline/hook_library.mjs ep2.json ret2.json hook_library.json || true
+          if node pipeline/nonempty.mjs hook_library.json templates; then
+            npx --yes wrangler@4 r2 object put "$BUCKET/channel/auto2/hook_library.json" --file=hook_library.json --remote --content-type application/json
+          fi

@@ -23,9 +23,14 @@ export function medianVpd(videos, nowMs = Date.now(), matureDays = 5) {
 
 // Episodio de un video: hechos + rendimiento relativo. Los campos cognitivos quedan en null;
 // los llenarán las neuronas de fases posteriores (Hook/Title/Experiment).
-export function buildEpisode(v, medVpd, nowMs = Date.now()) {
+// ret (opcional): entrada de retentionIndex para ESTE video (mismo canal). Aporta las métricas
+// por video de Analytics: % visto, segundos vistos y vistas engaged. Sin dato -> null.
+const finOrNull = (x) => (x != null && Number.isFinite(Number(x)) ? Number(x) : null);
+
+export function buildEpisode(v, medVpd, nowMs = Date.now(), ret = null) {
   const seconds = Number(v.seconds) || 0;
   const _vpd = vpd(v.views, v.published_at, nowMs);
+  const r = ret || {};
   return {
     video_id: v.video_id,
     title: v.title || "",
@@ -39,6 +44,10 @@ export function buildEpisode(v, medVpd, nowMs = Date.now()) {
     watch_min: Number(v.watch_min) || 0,
     vpd: Math.round(_vpd * 10) / 10,
     vs_baseline_pct: medVpd ? pctVsBaseline(_vpd, medVpd) : null,
+    // Retención por video (YouTube Analytics, dimensions=video). FACT; null si no hay dato.
+    avg_view_pct: finOrNull(r.avg_view_pct),
+    avg_view_sec: finOrNull(r.avg_view_sec),
+    engaged_views: finOrNull(r.engaged_views),
     // Formato con el que se produjo (del niche_map). Es lo que agrupa el A/B de formato.
     // null en los videos viejos: se produjeron antes de registrarlo, y no se inventa.
     niche: v.niche || null,

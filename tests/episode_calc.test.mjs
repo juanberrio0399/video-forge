@@ -30,3 +30,28 @@ describe("buildEpisode", () => {
     expect(ep.result).toBe(null);
   });
 });
+
+describe("buildEpisode con retención por video", () => {
+  const v = mk("x", 300, 10, 45);
+  it("sin retención: los tres campos en null y el resto igual (regresión)", () => {
+    const a = buildEpisode(v, 10, NOW);
+    const b = buildEpisode(v, 10, NOW, null);
+    expect(a).toEqual(b);
+    expect(a.avg_view_pct).toBe(null);
+    expect(a.avg_view_sec).toBe(null);
+    expect(a.engaged_views).toBe(null);
+    expect(a.vpd).toBe(30);
+    expect(a.vs_baseline_pct).toBe(200);
+  });
+  it("con retención: lleva % visto, segundos y vistas engaged", () => {
+    const e = buildEpisode(v, 10, NOW, { avg_view_pct: 71.2, avg_view_sec: 32.1, engaged_views: 180 });
+    expect(e.avg_view_pct).toBe(71.2);
+    expect(e.avg_view_sec).toBe(32.1);
+    expect(e.engaged_views).toBe(180);
+    expect(e.views).toBe(300); // las vistas del inventario no se pisan
+  });
+  it("valores basura -> null", () => {
+    const e = buildEpisode(v, 10, NOW, { avg_view_pct: "n/a", avg_view_sec: undefined, engaged_views: null });
+    expect([e.avg_view_pct, e.avg_view_sec, e.engaged_views]).toEqual([null, null, null]);
+  });
+});

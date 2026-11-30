@@ -36,11 +36,16 @@ jobs:
           npx --yes wrangler@4 r2 object get "$BUCKET/channel/state.json" --file=_state_dl.json --remote 2>/dev/null || echo '{}' > _state_dl.json
           node pipeline/inventario_dl.mjs _cache_dl.json _state_dl.json inv_dl.json
           npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/state.json" --file=inv_od.json --remote 2>/dev/null || echo '{}' > inv_od.json
-          node pipeline/episodes.mjs inv_dl.json episodes.json
+          # Retención por video (la de ayer: retention.yml corre a las 15:00). Cada canal con SU
+          # archivo: % visto, segundos vistos y vistas engaged entran al episodio. Si falta, null.
+          # El paso del score reusa estos mismos archivos.
+          npx --yes wrangler@4 r2 object get "$BUCKET/channel/retention.json" --file=ret_dl.json --remote 2>/dev/null || echo '{}' > ret_dl.json
+          npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/retention.json" --file=ret_od.json --remote 2>/dev/null || echo '{}' > ret_od.json
+          node pipeline/episodes.mjs inv_dl.json episodes.json - ret_dl.json
           # niche_map lleva {nicho, variante} por video: sin el, ningun episodio de Oddly trae
           # `variant` y el A/B de formato (un_hecho vs narrado) se queda en n0 para siempre.
           npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/niche_map.json" --file=nm_od.json --remote 2>/dev/null || echo '{}' > nm_od.json
-          node pipeline/episodes.mjs inv_od.json episodes_auto2.json nm_od.json
+          node pipeline/episodes.mjs inv_od.json episodes_auto2.json nm_od.json ret_od.json
           # GUARDA (auditoría BR-11): fuente vacía NO sobrescribe la memoria buena; se sigue con la anterior.
           if node pipeline/nonempty.mjs episodes.json episodes; then
             npx --yes wrangler@4 r2 object put "$BUCKET/channel/episodes.json" --file=episodes.json --remote --content-type application/json || true
@@ -54,9 +59,10 @@ jobs:
           fi
       - name: Score por video + outliers (Growth Fase 2)
         run: |
-          # Retención (si existe) para enriquecer el score; si falta, el score usa solo rendimiento+engagement.
-          npx --yes wrangler@4 r2 object get "$BUCKET/channel/retention.json" --file=ret_dl.json --remote 2>/dev/null || echo '{}' > ret_dl.json
-          npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/retention.json" --file=ret_od.json --remote 2>/dev/null || echo '{}' > ret_od.json
+          # Retención (ya bajada en el paso anterior) para enriquecer el score; si falta, el score
+          # usa solo rendimiento+engagement.
+          [ -s ret_dl.json ] || echo '{}' > ret_dl.json
+          [ -s ret_od.json ] || echo '{}' > ret_od.json
           node pipeline/video_scores.mjs episodes.json ret_dl.json scores.json || true
           node pipeline/video_scores.mjs episodes_auto2.json ret_od.json scores_auto2.json || true
           node pipeline/nonempty.mjs scores.json scores && npx --yes wrangler@4 r2 object put "$BUCKET/channel/scores.json" --file=scores.json --remote --content-type application/json || true

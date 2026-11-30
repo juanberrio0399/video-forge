@@ -3,7 +3,7 @@
 // El workflow lo sube a channel/retention.json (YT1) o channel/auto2/retention.json (YT2).
 // Uso: node pipeline/retention.mjs <yt1|yt2> <inventarioR2.json> <salida.json>
 import fs from "node:fs";
-import { analyzeRetention } from "./lib/retention_calc.mjs";
+import { analyzeRetention, fetchPerVideoAll, onlyInventoryShorts } from "./lib/retention_calc.mjs";
 import { normalizarInventario } from "./lib/inventario.mjs";
 
 const CH = process.argv[2];               // yt1 | yt2
@@ -50,6 +50,34 @@ const MAX_VIDEOS = 15, MATURE_DAYS = 5, DAY = 86400000;
       results.push({ video_id: v.video_id, title: v.title || "", ...analyzeRetention(curve) });
     } catch {}
   }
-  fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), count: results.length, videos: results }, null, 2));
+  // Métricas por video de TODOS los Shorts del canal (no solo los 15 con curva): una consulta
+  // dimensions=video paginada. Cada canal escribe en su propio archivo: no se mezclan datos.
+  // Si engagedViews da 400 se repite sin esa métrica (availability.engaged_views=false).
+  // Si el filtro de Shorts no se acepta, se repite sin filtro y se queda con los Shorts del
+  // inventario (≤90 s). Cualquier fallo deja per_video vacío; el script sigue en exit 0.
+  // La paginación (200 por página, tope 1.000) y los respaldos viven en retention_calc (probados).
+  const getPage = async (metrics, withFilter, startIndex) => {
+    const q = new URLSearchParams({
+      ids: "channel==MINE", startDate: "2020-01-01", endDate: end, dimensions: "video",
+      metrics, sort: "-views", maxResults: "200", startIndex: String(startIndex),
+    });
+    if (withFilter) q.set("filters", "creatorContentType==SHORTS");
+    const r = await tf(`https://youtubeanalytics.googleapis.com/v2/reports?${q}`, { headers: H });
+    return { ok: r.ok, status: r.status, json: r.ok ? await r.json() : null };
+  };
+  let perVideo = [];
+  let availability = { per_video: false, engaged_views: false, shorts_filter: false };
+  try {
+    const res = await fetchPerVideoAll(getPage, { page: 200, maxRows: 1000 });
+    availability = res.availability;
+    perVideo = availability.shorts_filter ? res.rows : onlyInventoryShorts(res.rows, normalizarInventario(inv));
+    if (!availability.per_video) console.error(`retention ${CH}: métricas por video no disponibles (${res.status})`);
+  } catch (e) { console.error(`retention ${CH}: métricas por video fallaron:`, e && e.message); }
+
+  fs.writeFileSync(out, JSON.stringify({
+    at: new Date().toISOString(), count: results.length, videos: results,
+    per_video_count: perVideo.length, per_video: perVideo, availability,
+  }, null, 2));
   console.log(`retention ${CH}: ${results.length} de ${vids.length} videos con curva -> ${out}`);
+  console.log(`retention ${CH}: ${perVideo.length} Shorts con métricas (engaged_views ${availability.engaged_views ? "sí" : "no"})`);
 })().catch((e) => { console.error("retention error:", e && e.message); process.exit(0); });
