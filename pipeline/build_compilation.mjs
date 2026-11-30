@@ -8,7 +8,7 @@
 //   format: "16:9" (default) o "9:16". Env: PEXELS_API_KEY, PIXABAY_API_KEY. music.mp3 opcional.
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { execSync, execFileSync } from "node:child_process";
 import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
 
@@ -71,7 +71,8 @@ function durVoz() {
   if (!hasVoice) return 0;
   // Si ffprobe no responde, la duracion que dejo el TTS en el timing (suma de los beats).
   const delTiming = () => (timing.beats || []).reduce((a, b) => a + (Number(b && b.dur) || 0), 0);
-  try { return parseFloat(execSync(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${voicePath}"`, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim()) || delTiming(); }
+  // Sin shell: la ruta va como argumento, nunca dentro de una línea de comandos.
+  try { return parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voicePath], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim()) || delTiming(); }
   catch { return delTiming(); }
 }
 
