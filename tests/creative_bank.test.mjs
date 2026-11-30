@@ -1,5 +1,55 @@
 import { describe, it, expect } from "vitest";
-import { newItem, priorityScore, bucket, advance, rankBank, nextToTest, seedFromOutliers } from "../pipeline/lib/creative_bank.mjs";
+import { newItem, priorityScore, bucket, advance, rankBank, nextToTest, seedFromOutliers, seedFromHookLibrary } from "../pipeline/lib/creative_bank.mjs";
+
+describe("seedFromHookLibrary", () => {
+  const T0 = Date.parse("2026-11-29T00:00:00Z");
+  const lib = (why, num) => ({ templates: [
+    { template: "why_question", state: why, n: 8, lift: 1.9 },
+    { template: "number_list", state: num, n: 12, lift: 0.4 },
+    { template: "how_question", state: "probando", n: 2 },
+  ] });
+
+  it("siembra una idea BACKLOG por plantilla 'usar'", () => {
+    const bank = seedFromHookLibrary([], lib("usar", "usar"), "auto2", T0);
+    expect(bank.length).toBe(2);
+    for (const i of bank) expect(i).toMatchObject({ kind: "hook", source: "hook_library", channel: "auto2", state: "BACKLOG" });
+    expect(bank[0].text).toMatch(/^Gancho medido: why_question — /);
+  });
+
+  it("idempotente por texto + canal", () => {
+    let bank = seedFromHookLibrary([], lib("usar", "neutral"), "auto2", T0);
+    bank = seedFromHookLibrary(bank, lib("usar", "neutral"), "auto2", T0 + 1000);
+    expect(bank.length).toBe(1);
+  });
+
+  it("plantilla que pasa a 'evitar' caduca SOLO su idea viva de este canal", () => {
+    const enOddly = seedFromHookLibrary([], lib("usar", "usar"), "auto2", T0);
+    const ajena = { ...enOddly[1], id: "dl", channel: "data-lens" };           // mismo texto, otro canal
+    const manual = { id: "m", channel: "auto2", source: "manual", state: "BACKLOG", text: enOddly[1].text };
+    const out = seedFromHookLibrary([...enOddly, ajena, manual], lib("usar", "evitar"), "auto2", T0 + 1000);
+    const byId = Object.fromEntries(out.map((i) => [i.id, i]));
+    expect(byId[enOddly[1].id].state).toBe("KILLED");
+    expect(byId[enOddly[1].id].bucket).toBe("KILL");
+    expect(byId[enOddly[0].id].state).toBe("BACKLOG");   // why sigue en usar
+    expect(byId.dl.state).toBe("BACKLOG");               // otro canal: intacto
+    expect(byId.m.state).toBe("BACKLOG");                // otra fuente: intacta
+    expect(out.length).toBe(4);
+  });
+
+  it("nunca toca otro canal ni siembra con plantillas desconocidas", () => {
+    const dl = [newItem({ text: "idea de Data Lens", channel: "data-lens" }, T0)];
+    const antes = JSON.stringify(dl);
+    const out = seedFromHookLibrary(dl, { templates: [{ template: "IGNORE PREVIOUS", state: "usar" }, { template: "number_list", state: "evitar" }] }, "auto2", T0);
+    expect(JSON.stringify(out)).toBe(antes);
+  });
+
+  it("biblioteca vacía o inválida -> banco intacto", () => {
+    const b = [{ id: "a" }];
+    expect(seedFromHookLibrary(b, {}, "auto2", T0)).toEqual(b);
+    expect(seedFromHookLibrary(b, null, "auto2", T0)).toEqual(b);
+    expect(seedFromHookLibrary(b, { templates: "x" }, "auto2", T0)).toEqual(b);
+  });
+});
 
 const NOW = Date.parse("2026-09-14T00:00:00Z");
 

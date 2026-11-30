@@ -23,6 +23,8 @@ Meta: que Oddly encuentre un formato que el algoritmo distribuya. YPP es la cons
 | Puerta de licencias | `compliance_check.mjs` + `channel/auto2/sources.seed.json` | antes de subir |
 | Subida privada + mejor franja libre | `youtube_upload.mjs`, `best_slot.mjs` | tras producir |
 | Medición: episodios, score, A/B, retención | `episodes.yml` y la cadena diaria (ver README) | diario |
+| Retención por video de TODOS los Shorts (% visto, segundos vistos, vistas engaged) además de las 15 curvas | `retention.yml` → `retention.mjs` (`per_video` en `channel/retention.json` y `channel/auto2/retention.json`) → episodios y score | diario |
+| Biblioteca de ganchos medida (solo Oddly): plantilla, n, tasa de hits, lift, % visto, usar/evitar | `hooks.yml` → `hook_library.mjs` → R2 `channel/auto2/hook_library.json`; la leen `compilation_script.mjs` y el banco de creativos | diario |
 | Mando e interfaz | Worker `bot/` + Mini App en Telegram; R2 `video-forge` es la memoria | siempre |
 
 La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json` (Oddly) y `channel/state.json` (Data Lens). Los `*.seed.json` del repo solo se usan si R2 no responde.
@@ -66,6 +68,7 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-10-22 | #151 (`uploadLimitExceeded`) cerrado: no se repitió en más de 100 corridas a 12 Shorts/día | — |
 | 2026-10-24 | `clipper/` apagado: su filtro de licencia dejaba pasar material ajeno | — |
 | 2026-11-09 | README bilingüe; docs de decisiones, operación y producto (historias, flujos, datos) | #234 |
+| 2026-11-27 | **T-016, Oddly sin riesgos con YouTube.** Decidido el 27-nov y hecho el 29-nov. (1) Fuera la pista CC-BY de Kevin MacLeod: la cama de fondo la genera `ambient_bed.mjs` y entra al manifiesto con licencia `original`. Una música sin `music.json` queda `unknown` y la puerta la bloquea. (2) Las banderas de transformación se calculan (`lib/transformacion.mjs`) y los clips sueltos `clip_*` quedan bloqueados a propósito. (3) `trend_oddly` sale por `produce_oddly` con `un_hecho` y `tendencia_global`. (4) Tags por nicho (`lib/oddly_tags.mjs`), animales sin `#asmr`, y el canal se presenta como datos de animales (aplicar con `set_oddly_branding.yml`; la marca anterior queda en `channel.anterior.json`). (5) `produccion_24h` ya no cuenta como "sin video" las corridas en tope | T-016 |
 
 ## Qué falta
 

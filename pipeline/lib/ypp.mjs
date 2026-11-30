@@ -29,6 +29,31 @@ export const YPP_TIERS = {
   },
 };
 
+// --- Base de las vistas de Shorts para el avance -----------------------------------------------
+// Desde el cambio de 2025, `views` de Shorts cuenta cada inicio y cada repetición. `engagedViews`
+// cuenta como antes y es lo más cercano a las "qualified Shorts views" del YPP (que la API no da).
+// Por eso el avance usa engaged cuando existe (cifra conservadora) y guarda las crudas aparte.
+
+// Suma una métrica de las filas de tipo de contenido (dimensions=creatorContentType) leyendo
+// las columnas por NOMBRE. shorts=true suma los Shorts; false, todo lo demás. Columna ausente -> null.
+export function sumByContentType(columnHeaders, rows, metric, shorts = true) {
+  const names = (columnHeaders || []).map((h) => (h && h.name) || "");
+  const iT = names.indexOf("creatorContentType"), iM = names.indexOf(metric);
+  if (iT < 0 || iM < 0) return null;
+  const isShort = (t) => /short/i.test(String(t || ""));
+  return (rows || [])
+    .filter((r) => Array.isArray(r) && isShort(r[iT]) === shorts)
+    .reduce((a, r) => a + (Number.isFinite(Number(r[iM])) ? Number(r[iM]) : 0), 0);
+}
+
+// Elige la base: engaged si hay dato, si no las vistas crudas. basis null = sin ningún dato.
+export function pickShortsViews(raw, engaged) {
+  const r = num(raw), e = num(engaged);
+  if (e !== null) return { value: e, raw: r, basis: "engaged" };
+  if (r !== null) return { value: r, raw: r, basis: "views" };
+  return { value: null, raw: null, basis: null };
+}
+
 // Orden de gravedad para agregar estados (menor = peor).
 export const STATUS_RANK = { improbable: 0, sin_dato: 1, en_riesgo: 2, midiendo: 3, en_camino: 4, cumplido: 5 };
 const num = (x) => (x === null || x === undefined || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));

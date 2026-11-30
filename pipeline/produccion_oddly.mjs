@@ -3,12 +3,13 @@
 // produccion_alerta_msg.txt si menos de la mitad produjo (una vez al dia; lo manda el workflow).
 //
 // Lee GitHub (no R2): las corridas, el paso de subida de cada una y la advertencia
-// "Oddly sin video" que deja el paso del guion. Asi no hay escrituras que choquen entre
+// "Oddly sin video" que deja el paso del guion (o "Oddly en tope", que deja la puerta del tope
+// diario y no cuenta como falla). Asi no hay escrituras que choquen entre
 // corridas simultaneas. Nunca tumba el reporte: ante cualquier error sale 0 sin tocar nada.
 //
 // Env: GH_TOKEN (github.token con actions:read y checks:read), GITHUB_REPOSITORY.
 import fs from "node:fs";
-import { PASO_SUBIDA, TITULO_AVISO, resumir, mensaje } from "./lib/produccion.mjs";
+import { PASO_SUBIDA, TITULO_AVISO, TITULO_TOPE, resumir, mensaje } from "./lib/produccion.mjs";
 
 const HORAS = 24;
 const TOKEN = process.env.GH_TOKEN, REPO = process.env.GITHUB_REPOSITORY;
@@ -37,23 +38,28 @@ async function main() {
     let jobs;
     try { ({ jobs = [] } = await api(`/actions/runs/${run.id}/jobs`)); }
     catch (e) { sinLeer++; console.log(`  corrida ${run.id}: no se pudo leer (${e.message}); no se cuenta`); continue; }
-    let subida = null, motivo = "";
+    let subida = null, motivo = "", tope = false;
     for (const job of jobs) {
       const paso = (job.steps || []).find((s) => s.name.startsWith(PASO_SUBIDA));
       if (paso) subida = paso.conclusion;
+      // Verde sin subir (subida "skipped" o sin paso): se leen los avisos para saber si fue el
+      // guion ("Oddly sin video") o la puerta del tope ("Oddly en tope", que no es falla).
       if (run.conclusion === "success" && subida !== "success") {
         const avisos = await api(`/check-runs/${job.id}/annotations`).catch(() => []);
-        const a = avisos.find((x) => x.title === TITULO_AVISO);
+        const lista = Array.isArray(avisos) ? avisos : [];
+        const a = lista.find((x) => x.title === TITULO_AVISO);
         if (a) motivo = a.message;
+        if (lista.some((x) => x.title === TITULO_TOPE)) tope = true;
       }
     }
-    corridas.push({ conclusion: run.conclusion, subida, motivo });
+    corridas.push({ conclusion: run.conclusion, subida, motivo, tope });
   }
 
   const r = resumir(corridas);
   r.sin_leer = sinLeer;
   console.log(`Produccion ${HORAS} h: ${r.videos} video(s) de ${r.corridas} corridas` +
-    ` · ${r.sin_video} sin video · ${r.fallidas} fallida(s) · ${r.canceladas} cancelada(s)`);
+    ` · ${r.sin_video} sin video · ${r.fallidas} fallida(s) · ${r.canceladas} cancelada(s)` +
+    ` · ${r.en_tope} en tope`);
   for (const [m, n] of Object.entries(r.motivos)) console.log(`  ${n}x ${m}`);
 
   try {
