@@ -29,17 +29,37 @@ describe("esquemas", () => {
 describe("episodio", () => {
   it("buildEpisode de un video inventado, pasado por toEpisodio, valida", () => {
     const ep = buildEpisode({ video_id: "vid-001", title: "Why do cats purr?", published_at: "2026-03-01T00:00:00Z", seconds: 30, views: 300, niche: "animales", variant: "pregunta" }, 10, NOW);
-    const out = toEpisodio(ep, CH, { hook_score: 0.7, early_drop_pct: 12 });
+    const out = toEpisodio(ep, CH, { hook_score: 0.7, early_drop_pct: 12, mature: true, hook_type: "question" });
     const r = validate(EPISODIO, out);
     expect(r.errors).toEqual([]);
     expect(r.ok).toBe(true);
     expect(out.format).toBe("short");
     expect(out.metrics.hook_score).toBe(0.7);
+    expect(out.mature).toBe(true);
+    expect(out.variables.hook_type).toBe("question");
+  });
+
+  it("madurez explícita false se respeta", () => {
+    const ep = buildEpisode({ video_id: "vid-006", published_at: "2026-03-19T00:00:00Z", seconds: 30, views: 3 }, 1, NOW);
+    const out = toEpisodio(ep, CH, { mature: false });
+    expect(out.mature).toBe(false);
+    expect(validate(EPISODIO, out).ok).toBe(true);
+  });
+
+  it("sin madurez conocida -> no se supone true: error 'mature: falta'", () => {
+    const ep = buildEpisode({ video_id: "vid-007", published_at: "2026-03-19T00:00:00Z", seconds: 30, views: 3 }, 1, NOW);
+    for (const extra of [undefined, {}, { mature: "yes" }, { mature: 1 }]) {
+      const out = toEpisodio(ep, CH, extra);
+      expect(out.mature).toBeUndefined();
+      const r = validate(EPISODIO, out);
+      expect(r.ok).toBe(false);
+      expect(r.errors.join(" ")).toContain("mature: falta");
+    }
   });
 
   it("sin dato de retención, las métricas quedan en null y valida", () => {
     const ep = buildEpisode({ video_id: "vid-002", published_at: "2026-03-01T00:00:00Z", seconds: 200, views: 5 }, null, NOW);
-    const out = toEpisodio(ep, CH);
+    const out = toEpisodio(ep, CH, { mature: false });
     expect(out.metrics.hook_score).toBeNull();
     expect(out.metrics.vs_baseline_pct).toBeNull();
     expect(validate(EPISODIO, out).ok).toBe(true);
@@ -47,7 +67,7 @@ describe("episodio", () => {
 
   it("falta channel -> error", () => {
     const ep = buildEpisode({ video_id: "vid-003", published_at: "2026-03-01T00:00:00Z", seconds: 30, views: 1 }, 1, NOW);
-    const out = toEpisodio(ep, CH);
+    const out = toEpisodio(ep, CH, { mature: false });
     delete out.channel;
     const r = validate(EPISODIO, out);
     expect(r.ok).toBe(false);
@@ -57,13 +77,16 @@ describe("episodio", () => {
   it("canal con formato inválido -> error", () => {
     const ep = buildEpisode({ video_id: "vid-004", published_at: "2026-03-01T00:00:00Z", seconds: 30, views: 1 }, 1, NOW);
     for (const bad of ["oddly", "Video-Forge/Oddly", "video-forge/", "a/b/c", ""]) {
-      expect(validate(EPISODIO, toEpisodio(ep, bad)).ok).toBe(false);
+      expect(validate(EPISODIO, toEpisodio(ep, CH, { mature: false })).ok).toBe(true);
+      const r = validate(EPISODIO, toEpisodio(ep, bad, { mature: false }));
+      expect(r.ok).toBe(false);
+      expect(r.errors.join(" ")).toContain("channel");
     }
   });
 
   it("format fuera de la lista -> error", () => {
     const ep = buildEpisode({ video_id: "vid-005", published_at: "2026-03-01T00:00:00Z", seconds: 30, views: 1 }, 1, NOW);
-    const out = { ...toEpisodio(ep, CH), format: "reel" };
+    const out = { ...toEpisodio(ep, CH, { mature: false }), format: "reel" };
     expect(validate(EPISODIO, out).ok).toBe(false);
   });
 });
@@ -125,7 +148,7 @@ describe("cohorte y veredicto", () => {
 });
 
 describe("canal único", () => {
-  const mk = (channel) => toEpisodio(buildEpisode({ video_id: "vid-010", published_at: "2026-03-01T00:00:00Z", seconds: 30, views: 1 }, 1, NOW), channel);
+  const mk = (channel) => toEpisodio(buildEpisode({ video_id: "vid-010", published_at: "2026-03-01T00:00:00Z", seconds: 30, views: 1 }, 1, NOW), channel, { mature: false });
 
   it("episodios de video-forge/oddly y studio/x -> sameChannel falso", () => {
     expect(sameChannel([mk("video-forge/oddly"), mk("studio/x")])).toBe(false);

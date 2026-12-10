@@ -30,7 +30,29 @@ Nunca se comparte entre proyectos:
 
 `channel` es obligatorio y lleva prefijo de proyecto: `video-forge/oddly`, `studio/signal-halo`
 (patrón `^[a-z0-9-]+/[a-z0-9_-]+$`). Una cohorte o un veredicto solo puede juntar episodios de **un** canal.
-El validador (`pipeline/lib/experiment_schema.mjs`, `sameChannel`) rechaza el cruce.
+`validate` no detecta el cruce por sí solo y `toCohorte`/`toVeredicto` no llaman a `sameChannel`: quien arma la
+cohorte debe llamar `sameChannel(episodios)` (`pipeline/lib/experiment_schema.mjs`) antes de medir y rechazar si da falso.
+
+## Madurez (`mature`)
+
+`mature` es obligatorio y decide quién entra al A/B. `buildEpisode` no lo calcula, así que `toEpisodio` **no lo
+supone**: lo toma de `extra.mature` (o de `episode.mature`) solo si es booleano; si no, queda sin definir y `validate`
+responde "mature: falta". Regla de video-forge (`pipeline/lib/video_score.mjs`): maduro = **5 días o más** desde la
+publicación **y 50 vistas o más**. Un Short de 1 día con 3 vistas es `mature: false`. Studio aplica su propia regla
+y la declara en su episodio.
+
+## Del episodio del esquema al A/B
+
+El episodio anida `variables.hook_type` y `metrics.vs_baseline_pct`, mientras que `runExperiment` (`ab_test.mjs`)
+lee campos planos (`hook_type`, `vs_baseline_pct`, `mature`, `niche`). Un episodio sin aplanar deja los grupos vacíos
+y el resultado es `RUNNING` sin error: aplanar antes de llamar a `runExperiment`. `toEpisodio` acepta `extra.hook_type`
+porque `buildEpisode` lo deja siempre en null.
+
+## Idioma de los ganchos
+
+Las palabras clave de `classifyHook` están en inglés. Un título en español sin signos ("Por qué gritó así") da
+`statement`. Si Studio titula en español, su biblioteca de ganchos saldría sesgada aunque el port sea exacto:
+decisión aparte para T-024b, no se cambia aquí.
 
 ## Versionado
 
@@ -60,6 +82,7 @@ vector, nunca en la librería. Studio copia la carpeta `vectores/` a su repo y p
 | Redondeo | `Math.round` redondea los .5 hacia +infinito (12.5 → 13, -12.5 → -12) | `round()` de Python redondea a par (12.5 → 12). Usar `math.floor(x + 0.5)`. Ver `redondeo.json`. El resultado debe ser entero (`int`), no `13.0`. |
 | `Number.isFinite` | `false` para texto, `null`, `undefined` | No convierte tipos: `"10"` NO es finito. En Python: `isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)`. |
 | `Number(x)` | `Number(null)` es 0; `Number("x")` es NaN | `measure` hace `Number(valor)` y descarta los NaN: un `null` cuenta como **0**, un texto no numérico o un campo ausente se descarta. Hay un vector que lo fija; es el comportamiento actual de video-forge. |
+| Expresiones regulares (`\b`, `\d`) en `classifyHook` | `\b` y `\d` solo reconocen caracteres ASCII (`[A-Za-z0-9_]` y `[0-9]`) | `re` de Python usa Unicode por defecto: compilar con `re.ASCII` (o `flags=re.ASCII`). Sin eso, "Doña Ana canta" da `statement` en Python y `question` en JS (hay frontera entre `do` y `ñ`). El vector "Doña Ana canta" lo fija; un port sin `re.ASCII` pasaría los demás vectores y aun así clasificaría distinto. |
 | Orden de `sort` | Estable | `sorted()` de Python también es estable; usarlo sin `reverse=True` con clave negada para conservar el orden de entrada en los empates (resto de Hamilton, punto más débil). |
 | Empates | `>=` en `decide` (gana la primera variante); `>` estricto en el punto más débil (gana el primero) | Respetar el operador exacto. |
 | Números en texto | `25` y `25.5` | La nota de `gatherEvidence` imprime la mediana como en JS: `25`, no `25.0`. Convertir a `int` cuando no tenga decimales. |

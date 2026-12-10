@@ -12,6 +12,7 @@
     { "nombre": "question: lleva ? en cualquier parte", "funcion": "classifyHook", "entrada": ["Owls sleep a lot, right?"], "esperado": "question" },
     { "nombre": "question gana a curiosity", "funcion": "classifyHook", "entrada": ["Is this a secret"], "esperado": "question" },
     { "nombre": "frontera de palabra: Whyte no es why", "funcion": "classifyHook", "entrada": ["Whyte owls sleep"], "esperado": "statement" },
+    { "nombre": "frontera de palabra ASCII: 'Doña' empieza con 'do' y la ñ cuenta como frontera (\\b de JS solo ve ASCII) -> question", "funcion": "classifyHook", "entrada": ["Doña Ana canta"], "esperado": "question" },
     { "nombre": "number: empieza con dígito", "funcion": "classifyHook", "entrada": ["5 facts about owls"], "esperado": "number" },
     { "nombre": "number: empieza con $5", "funcion": "classifyHook", "entrada": ["$5 hack that works"], "esperado": "number" },
     { "nombre": "number: empieza con top", "funcion": "classifyHook", "entrada": ["Top birds of the night"], "esperado": "number" },

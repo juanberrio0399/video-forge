@@ -75,9 +75,13 @@ export function sameChannel(items) {
 
 const numOrNull = (x) => (x != null && Number.isFinite(Number(x)) ? Number(x) : null);
 
-// Salida de buildEpisode -> episodio del esquema. extra: { hook_score, early_drop_pct, mature }.
+// Salida de buildEpisode -> episodio del esquema. extra: { hook_score, early_drop_pct, mature, hook_type }.
+// Madurez: buildEpisode NO la calcula, así que no se supone. Se toma de extra.mature o e.mature solo si es
+// booleano; si no, queda sin definir y validate responde "mature: falta". Regla de video-forge (video_score.mjs):
+// maduro = 5 días o más de publicado Y 50 vistas o más.
 export function toEpisodio(episode, channel, extra = {}) {
   const e = episode || {};
+  const mature = typeof extra.mature === "boolean" ? extra.mature : typeof e.mature === "boolean" ? e.mature : undefined;
   return {
     schema_version: SCHEMA_VERSION,
     channel,
@@ -85,7 +89,7 @@ export function toEpisodio(episode, channel, extra = {}) {
     published_at: e.published_at || null,
     format: e.format,
     seconds: Number(e.seconds) || 0,
-    mature: extra.mature !== undefined ? !!extra.mature : e.mature !== false,
+    mature,
     metrics: {
       views: numOrNull(e.views),
       vpd: numOrNull(e.vpd),
@@ -94,7 +98,7 @@ export function toEpisodio(episode, channel, extra = {}) {
       early_drop_pct: numOrNull(extra.early_drop_pct),
     },
     variables: {
-      hook_type: e.hook_type || null,
+      hook_type: e.hook_type || extra.hook_type || null,
       variant: e.variant || null,
       niche: e.niche || null,
       topic: e.topic || null,
