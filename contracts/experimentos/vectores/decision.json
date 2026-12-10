@@ -1,0 +1,224 @@
+{
+  "schema_version": "1",
+  "modulo": "pipeline/lib/decision.mjs",
+  "descripcion": "rng/seedFrom (aritmética de 32 bits, exactos), richReward, posterior, scoreCandidate, proportionalByScore (Hamilton), sampleBeta (con tolerancia) y thompsonAllocate (solo separación clara). Datos inventados.",
+  "casos": [
+    { "nombre": "rng(0): primeros 5 valores (semilla 0 se vuelve 1)", "funcion": "rng", "entrada": [0], "generador": 5, "esperado": [0.6270739405881613, 0.002735721180215478, 0.5274470399599522, 0.9810509674716741, 0.9683778982143849] },
+    { "nombre": "rng(1): primeros 5 valores", "funcion": "rng", "entrada": [1], "generador": 5, "esperado": [0.6270739405881613, 0.002735721180215478, 0.5274470399599522, 0.9810509674716741, 0.9683778982143849] },
+    { "nombre": "rng(42): primeros 5 valores", "funcion": "rng", "entrada": [42], "generador": 5, "esperado": [0.6011037519201636, 0.44829055899754167, 0.8524657934904099, 0.6697340414393693, 0.17481389874592423] },
+
+    { "nombre": "seedFrom('2026-W48')", "funcion": "seedFrom", "entrada": ["2026-W48"], "esperado": 4245380627 },
+    { "nombre": "seedFrom('') es la base FNV-1a", "funcion": "seedFrom", "entrada": [""], "esperado": 2166136261 },
+    { "nombre": "seedFrom(null) igual que vacío", "funcion": "seedFrom", "entrada": [null], "esperado": 2166136261 },
+    { "nombre": "seedFrom('a')", "funcion": "seedFrom", "entrada": ["a"], "esperado": 3826002220 },
+    { "nombre": "seedFrom('é'): usa el código UTF-16 del carácter", "funcion": "seedFrom", "entrada": ["é"], "esperado": 1812687940 },
+    { "nombre": "seedFrom('😀'): solo cuenta la primera unidad UTF-16 (sustituto alto)", "funcion": "seedFrom", "entrada": ["😀"], "esperado": 931276136 },
+
+    { "nombre": "richReward: sin argumentos -> 0", "funcion": "richReward", "entrada": [], "esperado": 0 },
+    { "nombre": "richReward: objeto vacío -> 0", "funcion": "richReward", "entrada": [{}, {}], "esperado": 0 },
+    { "nombre": "richReward: solo vpd igual a la escala -> 1", "funcion": "richReward", "entrada": [{ "vpd": 10 }, { "vpd": 10 }], "esperado": 1 },
+    { "nombre": "richReward: solo vpd a la mitad de la escala", "funcion": "richReward", "entrada": [{ "vpd": 5 }, { "vpd": 10 }], "esperado": 0.6666666666666666 },
+    { "nombre": "richReward: sin escala (ref vacío) usa 1", "funcion": "richReward", "entrada": [{ "vpd": 1 }, {}], "esperado": 1 },
+    { "nombre": "richReward: campos faltantes o null se ignoran (solo hook_score)", "funcion": "richReward", "entrada": [{ "vpd": null, "hook_score": 0.5 }, {}], "esperado": 0.5 },
+    { "nombre": "richReward: texto numérico no cuenta (Number.isFinite sin conversión)", "funcion": "richReward", "entrada": [{ "vpd": "10", "hook_score": "0.9" }, { "vpd": 10 }], "esperado": 0 },
+    { "nombre": "richReward: hook_score mayor que 1 se recorta a 1", "funcion": "richReward", "entrada": [{ "hook_score": 1.5 }, {}], "esperado": 1 },
+    { "nombre": "richReward: vpd negativo -> 0", "funcion": "richReward", "entrada": [{ "vpd": -5 }, { "vpd": 10 }], "esperado": 0 },
+    { "nombre": "richReward: las tres señales", "funcion": "richReward", "entrada": [{ "vpd": 10, "hook_score": 0.5, "subs_per_day": 2 }, { "vpd": 10, "subs_per_day": 2 }], "esperado": 0.8500000000000001 },
+    { "nombre": "richReward: renormaliza los pesos cuando falta el hook", "funcion": "richReward", "entrada": [{ "vpd": 30, "subs_per_day": 1 }, { "vpd": 10, "subs_per_day": 3 }], "esperado": 0.8571428571428572 },
+
+    { "nombre": "posterior: n=0 -> Beta(1,1)", "funcion": "posterior", "entrada": [0, 0], "esperado": { "alpha": 1, "beta": 1 } },
+    { "nombre": "posterior: recompensa 0.5, n=10", "funcion": "posterior", "entrada": [0.5, 10], "esperado": { "alpha": 6, "beta": 6 } },
+    { "nombre": "posterior: recompensa 0.9, n=50", "funcion": "posterior", "entrada": [0.9, 50], "esperado": { "alpha": 46, "beta": 5.999999999999999 } },
+    { "nombre": "posterior: recompensa mayor que 1 se recorta", "funcion": "posterior", "entrada": [2, 4], "esperado": { "alpha": 5, "beta": 1 } },
+    { "nombre": "posterior: recompensa negativa se recorta a 0", "funcion": "posterior", "entrada": [-1, 10], "esperado": { "alpha": 1, "beta": 11 } },
+    { "nombre": "posterior: n negativo cuenta como 0", "funcion": "posterior", "entrada": [0.25, -3], "esperado": { "alpha": 1, "beta": 1 } },
+    { "nombre": "posterior: texto -> 0", "funcion": "posterior", "entrada": ["x", "y"], "esperado": { "alpha": 1, "beta": 1 } },
+
+    { "nombre": "scoreCandidate: recompensa 0.5, n=10", "funcion": "scoreCandidate", "entrada": [{ "key": "a", "reward": 0.5, "samples": 10 }], "esperado": { "key": "a", "expected_value": 0.5, "confidence": 0.5, "risk": 0.019, "cost": 1, "learning_value": 0.5, "score": 0.25 } },
+    { "nombre": "scoreCandidate: recompensa 0.9, n=50, costo 3", "funcion": "scoreCandidate", "entrada": [{ "key": "b", "reward": 0.9, "samples": 50, "cost": 3 }], "esperado": { "key": "b", "expected_value": 0.9, "confidence": 0.83, "risk": 0.002, "cost": 3, "learning_value": 0.17, "score": 0.747 } },
+    { "nombre": "scoreCandidate: sin datos (sin argumentos)", "funcion": "scoreCandidate", "entrada": [], "esperado": { "expected_value": 0, "confidence": 0, "risk": 0.083, "cost": 1, "learning_value": 1, "score": 0 } },
+    { "nombre": "scoreCandidate: costo no numérico vale 1", "funcion": "scoreCandidate", "entrada": [{ "key": "c", "reward": 0.2, "samples": 10, "cost": "x" }], "esperado": { "key": "c", "expected_value": 0.2, "confidence": 0.5, "risk": 0.014, "cost": 1, "learning_value": 0.5, "score": 0.1 } },
+
+    {
+      "nombre": "proportionalByScore: resto de Hamilton, empate de fracciones gana el orden de entrada",
+      "funcion": "proportionalByScore",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.6, "samples": 10 },
+          { "key": "b", "reward": 0.6, "samples": 10 },
+          { "key": "c", "reward": 0.2, "samples": 10 }
+        ],
+        10
+      ],
+      "esperado": {
+        "alloc": { "a": 4, "b": 4, "c": 2 },
+        "scores": [
+          { "key": "a", "expected_value": 0.6, "confidence": 0.5, "risk": 0.019, "cost": 1, "learning_value": 0.5, "score": 0.3 },
+          { "key": "b", "expected_value": 0.6, "confidence": 0.5, "risk": 0.019, "cost": 1, "learning_value": 0.5, "score": 0.3 },
+          { "key": "c", "expected_value": 0.2, "confidence": 0.5, "risk": 0.014, "cost": 1, "learning_value": 0.5, "score": 0.1 }
+        ]
+      }
+    },
+    {
+      "nombre": "proportionalByScore: sin minPerArm el resto de Hamilton va al mayor decimal",
+      "funcion": "proportionalByScore",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.9, "samples": 50 },
+          { "key": "b", "reward": 0.2, "samples": 50 },
+          { "key": "c", "reward": 0.1, "samples": 50 }
+        ],
+        7
+      ],
+      "esperado": {
+        "alloc": { "a": 5, "b": 1, "c": 1 },
+        "scores": [
+          { "key": "a", "expected_value": 0.9, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.747 },
+          { "key": "b", "expected_value": 0.2, "confidence": 0.83, "risk": 0.003, "cost": 1, "learning_value": 0.17, "score": 0.166 },
+          { "key": "c", "expected_value": 0.1, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.083 }
+        ]
+      }
+    },
+    {
+      "nombre": "proportionalByScore: minPerArm 2 roba slots al brazo con más",
+      "funcion": "proportionalByScore",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.9, "samples": 50 },
+          { "key": "b", "reward": 0.2, "samples": 50 },
+          { "key": "c", "reward": 0.1, "samples": 50 }
+        ],
+        7,
+        { "minPerArm": 2 }
+      ],
+      "esperado": {
+        "alloc": { "a": 3, "b": 2, "c": 2 },
+        "scores": [
+          { "key": "a", "expected_value": 0.9, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.747 },
+          { "key": "b", "expected_value": 0.2, "confidence": 0.83, "risk": 0.003, "cost": 1, "learning_value": 0.17, "score": 0.166 },
+          { "key": "c", "expected_value": 0.1, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.083 }
+        ]
+      }
+    },
+    {
+      "nombre": "proportionalByScore: todo en cero reparte parejo y el resto va al primero",
+      "funcion": "proportionalByScore",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0, "samples": 0 },
+          { "key": "b", "reward": 0, "samples": 0 },
+          { "key": "c", "reward": 0, "samples": 0 }
+        ],
+        10
+      ],
+      "esperado": {
+        "alloc": { "a": 4, "b": 3, "c": 3 },
+        "scores": [
+          { "key": "a", "expected_value": 0, "confidence": 0, "risk": 0.083, "cost": 1, "learning_value": 1, "score": 0 },
+          { "key": "b", "expected_value": 0, "confidence": 0, "risk": 0.083, "cost": 1, "learning_value": 1, "score": 0 },
+          { "key": "c", "expected_value": 0, "confidence": 0, "risk": 0.083, "cost": 1, "learning_value": 1, "score": 0 }
+        ]
+      }
+    },
+    {
+      "nombre": "proportionalByScore: un candidato con eligible:false no entra ni en alloc ni en scores",
+      "funcion": "proportionalByScore",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.6, "samples": 10 },
+          { "key": "b", "reward": 0.9, "samples": 50, "eligible": false }
+        ],
+        3
+      ],
+      "esperado": {
+        "alloc": { "a": 3 },
+        "scores": [
+          { "key": "a", "expected_value": 0.6, "confidence": 0.5, "risk": 0.019, "cost": 1, "learning_value": 0.5, "score": 0.3 }
+        ]
+      }
+    },
+    {
+      "nombre": "proportionalByScore: total 0 deja todos en 0",
+      "funcion": "proportionalByScore",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.6, "samples": 10 },
+          { "key": "b", "reward": 0.2, "samples": 10 }
+        ],
+        0
+      ],
+      "esperado": {
+        "alloc": { "a": 0, "b": 0 },
+        "scores": [
+          { "key": "a", "expected_value": 0.6, "confidence": 0.5, "risk": 0.019, "cost": 1, "learning_value": 0.5, "score": 0.3 },
+          { "key": "b", "expected_value": 0.2, "confidence": 0.5, "risk": 0.014, "cost": 1, "learning_value": 0.5, "score": 0.1 }
+        ]
+      }
+    },
+
+    { "nombre": "sampleBeta(46, 6) con rng(42): único caso con log/cos", "funcion": "sampleBeta", "entrada": [46, 6, { "$rng": 42 }], "tolerancia": 1e-9, "esperado": 0.8551250122687201 },
+    { "nombre": "sampleBeta(1, 1) con rng(7): único caso con log/cos", "funcion": "sampleBeta", "entrada": [1, 1, { "$rng": 7 }], "tolerancia": 1e-9, "esperado": 0.2056342119135113 },
+
+    {
+      "nombre": "thompsonAllocate: separación clara (0.9 contra 0.1, n=50) -> todo al mejor",
+      "funcion": "thompsonAllocate",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.9, "samples": 50 },
+          { "key": "b", "reward": 0.1, "samples": 50 }
+        ],
+        5,
+        { "seed": 42 }
+      ],
+      "esperado": {
+        "alloc": { "a": 5, "b": 0 },
+        "picks": ["a", "a", "a", "a", "a"],
+        "scores": [
+          { "key": "a", "expected_value": 0.9, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.747 },
+          { "key": "b", "expected_value": 0.1, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.083 }
+        ]
+      }
+    },
+    {
+      "nombre": "thompsonAllocate: minPerArm 2 corrige alloc pero no picks",
+      "funcion": "thompsonAllocate",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.9, "samples": 50 },
+          { "key": "b", "reward": 0.1, "samples": 50 }
+        ],
+        6,
+        { "seed": 7, "minPerArm": 2 }
+      ],
+      "esperado": {
+        "alloc": { "a": 4, "b": 2 },
+        "picks": ["a", "a", "a", "a", "a", "a"],
+        "scores": [
+          { "key": "a", "expected_value": 0.9, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.747 },
+          { "key": "b", "expected_value": 0.1, "confidence": 0.83, "risk": 0.002, "cost": 1, "learning_value": 0.17, "score": 0.083 }
+        ]
+      }
+    },
+    {
+      "nombre": "thompsonAllocate: total 0",
+      "funcion": "thompsonAllocate",
+      "entrada": [
+        [
+          { "key": "a", "reward": 0.6, "samples": 10 },
+          { "key": "b", "reward": 0.2, "samples": 10 }
+        ],
+        0,
+        { "seed": 1 }
+      ],
+      "esperado": {
+        "alloc": { "a": 0, "b": 0 },
+        "picks": [],
+        "scores": [
+          { "key": "a", "expected_value": 0.6, "confidence": 0.5, "risk": 0.019, "cost": 1, "learning_value": 0.5, "score": 0.3 },
+          { "key": "b", "expected_value": 0.2, "confidence": 0.5, "risk": 0.014, "cost": 1, "learning_value": 0.5, "score": 0.1 }
+        ]
+      }
+    },
+    { "nombre": "thompsonAllocate: sin candidatos", "funcion": "thompsonAllocate", "entrada": [[], 5, { "seed": 1 }], "esperado": { "alloc": {}, "picks": [], "scores": [] } }
+  ]
+}
