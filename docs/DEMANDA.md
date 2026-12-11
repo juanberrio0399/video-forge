@@ -13,7 +13,7 @@ demanda el Cerebro se comporta igual que antes.
 | `pipeline/demanda_check.mjs` | Ejecutor aislado que llama a la herramienta como subproceso. Solo corre en el PC de Juan. |
 | `state/demanda/<canal>.json` | Resultado guardado (dato, sin llaves). `oddly-loop.json` o `data-lens.json`. |
 | `pipeline/brain_live.mjs` | Lee `state/demanda/oddly-loop.json` (si existe y es válido) antes de armar el plan. |
-| `pipeline/lib/lineup.mjs` | Omite las ideas con veredicto `descartar` y expone los ángulos en `idea.angulos`. |
+| `pipeline/lib/lineup.mjs` | Omite las ideas con veredicto `descartar` y expone los ángulos como `idea.angulos_sin_verificar` (con `idea.angulos_aviso`). |
 
 ## Contrato
 
