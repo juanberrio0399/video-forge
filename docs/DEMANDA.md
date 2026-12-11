@@ -53,11 +53,12 @@ The Data Lens sigue en pausa para el Cerebro.
 Los ángulos son **pistas para el guionista**, no hechos. Antes de usarlos en el gancho:
 
 1. El hecho que se afirma se verifica aparte, con fuente propia. Un ángulo popular no es un dato cierto.
-2. No se cita ni se imita a un usuario: los ángulos ya salen sin nombres, URLs ni correos.
+2. Los ángulos son fragmentos literales de publicaciones de terceros, sin su autor. Sirven como pista de lo
+   que la gente dice; no se copian tal cual en el guion: se reformulan con voz propia y el hecho se verifica aparte.
 3. Si el ángulo no se puede comprobar, no entra al guion.
 
 Los ángulos no se escriben en `produce_now.txt` (ese archivo lo consumen otros procesos): quedan en
-`lineup.json`, dentro de `idea.angulos`.
+`lineup.json`, dentro de `idea.angulos_sin_verificar` (con `idea.angulos_aviso` al lado).
 
 ## La salida de la herramienta es dato no confiable
 

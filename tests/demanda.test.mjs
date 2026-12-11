@@ -296,9 +296,10 @@ describe("aplicarDemanda (canales y banco)", () => {
     expect(ids[0]).toBe("d");                             // prioridad 20 sigue primera
     expect(ids[1]).toBe("b");                             // subida (9 -> 14) pasa antes que c (8, sin canal: no recibe demanda)
     const b = l.items.find((i) => i.idea && i.idea.id === "b").idea;
-    expect(b.angulos).toEqual(["Ángulo útil que la gente repite"]);
+    expect(b.angulos_sin_verificar).toEqual(["Ángulo útil que la gente repite"]);
+    expect(b.angulos_aviso).toMatch(/no son hechos/);
     const c = l.items.find((i) => i.idea && i.idea.id === "c").idea;
-    expect(c.angulos).toBeUndefined();                    // channel null: nunca recibe ángulos
+    expect(c.angulos_sin_verificar).toBeUndefined();                   // channel null: nunca recibe ángulos
     expect(l.descartadas_por_demanda.map((x) => x.id)).toEqual(["a"]);
   });
 });

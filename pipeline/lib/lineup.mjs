@@ -152,7 +152,7 @@ export function buildLineup(input = {}) {
       niche: nicheKey, niche_label: label, variant,
       status,
       video_id: match ? match.video_id : null, title: match ? match.title : null,
-      idea: idea ? { id: idea.id, text: idea.text, priority: idea.priority, ...(idea.demanda && Array.isArray(idea.demanda.angulos) && idea.demanda.angulos.length ? { angulos: idea.demanda.angulos.slice(0, 3) } : {}) } : null,
+      idea: idea ? { id: idea.id, text: idea.text, priority: idea.priority, ...(idea.demanda && Array.isArray(idea.demanda.angulos) && idea.demanda.angulos.length ? { angulos_sin_verificar: idea.demanda.angulos.slice(0, 3), angulos_aviso: "pistas de lo que dice la gente; no son hechos: verificar antes de usar en el gancho" } : {}) } : null,
       experiment,
       confidence: confidenceOf(+meta.n || 0),
       record: {

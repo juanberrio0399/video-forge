@@ -98,7 +98,7 @@ describe("buildLineup", () => {
     const b = buildLineup({ ...base, bank: conVacio });
     expect(b).toEqual(a);
     expect(a.descartadas_por_demanda).toBeUndefined();
-    expect(a.items.filter((i) => i.idea).every((i) => i.idea.angulos === undefined)).toBe(true);
+    expect(a.items.filter((i) => i.idea).every((i) => i.idea.angulos_sin_verificar === undefined)).toBe(true);
   });
   it("idea con demanda 'descartar' no se asigna y queda registrada", () => {
     const bank = [
@@ -118,7 +118,7 @@ describe("buildLineup", () => {
     const l = buildLineup({ ...base, bank });
     const primera = l.items.find((i) => i.idea);
     expect(primera.idea.id).toBe("b");
-    expect(primera.idea.angulos).toEqual(["Ángulo uno que engancha", "Ángulo dos que engancha"]);
+    expect(primera.idea.angulos_sin_verificar).toEqual(["Ángulo uno que engancha", "Ángulo dos que engancha"]);
   });
   it("pieza en experimento de gancho no recibe ideas de gancho", () => {
     const bank = [{ id: "h1", kind: "hook", text: "Gancho", state: "BACKLOG", priority: 30 }];
