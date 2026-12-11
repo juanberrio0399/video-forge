@@ -57,7 +57,7 @@ jobs:
         run: npx --yes wrangler@4 r2 object get "$BUCKET/music/cinematic.mp3" --file=music.mp3 --remote 2>/dev/null || echo "sin musica"
       - name: Clipear el mejor momento Archive CC -> short 9:16
         run: |
-          node pipeline/clip_archive_cc_short.mjs "$TOPIC" "$NICHE" short.mp4; RC=$?
+          RC=0; node pipeline/clip_archive_cc_short.mjs "$TOPIC" "$NICHE" short.mp4 || RC=$?
           [ "$RC" != "0" ] && exit 1 || true
       - name: PUERTA de compliance
         run: |
