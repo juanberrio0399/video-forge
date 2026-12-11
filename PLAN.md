@@ -1,6 +1,6 @@
 # Plan — video-forge
 
-Actualizado: 2026-11-09 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
+Actualizado: 2026-12-11 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
 
 El cómo está en el [README](README.md) y en [`docs/`](docs/). Este archivo dice dónde está el proyecto y qué sigue.
 
@@ -66,18 +66,23 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-10-22 | #151 (`uploadLimitExceeded`) cerrado: no se repitió en más de 100 corridas a 12 Shorts/día | — |
 | 2026-10-24 | `clipper/` apagado: su filtro de licencia dejaba pasar material ajeno | — |
 | 2026-11-09 | README bilingüe; docs de decisiones, operación y producto (historias, flujos, datos) | #234 |
+| 2026-11 | **Veredicto del A/B de formato:** ganó `un_hecho` (n6 vs n8, mediana +733 pts en animales); se escala y se prueba en satisfying | #191 |
 
 ## Qué falta
 
-**Ahora**
-1. **Veredicto del A/B de formato.** Se esperaba entre el 14 y el 17 de octubre, cuando hubiera 5 videos maduros por brazo. Si gana `un_hecho`, se escala; si no, el problema está más arriba que el formato.
+En orden de ataque (triaje de issues del 2026-12-11):
 
-**Después**
-2. #152: CLI de HyperFrames 41 versiones atrás.
-3. #144: Kokoro solo con ONNX, sin PyTorch.
-4. Ideas del radar abiertas: #187 (OIDC para Cloudflare), #181 (FFmpeg.wasm), #179 (modelo de video abierto), #180 (descubribilidad), #190 (NOTICE y atribución).
+- [ ] **`shorts_plan.yml` en rojo.** `pipeline/shorts_plan.mjs:13` hace `JSON.parse` sobre un `timing.json` que existe pero viene vacío; la última corrida programada que se vio (29-nov) falló. Sin issue todavía.
+- [ ] **Radar con Gemini.** Antes daba 404 (modelo retirado) y 429; el último barrido (8-dic) salió en verde, así que primero confirmar si sigue fallando. Sin issue todavía.
+- [ ] #180: descubribilidad en GitHub (topics, About, social preview). Es lo único que ataca el problema de negocio.
+- [ ] #144: Kokoro solo con ONNX, sin PyTorch (6 workflows lo usan).
+- [ ] #152: CLI de HyperFrames pineada en 0.7.68; solo con prueba de render frame por frame, en su propio ticket.
+- [ ] #266: observabilidad de la Factory con Axiom (prioridad baja).
+- [ ] #271: AI Foley con video-a-audio (idea, prioridad baja).
 
-Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #146, #122, #123, #132, #133, #134 y #45.
+**Propuestos para cerrar (pendiente de Juan):** #255 (SambaNova ya está en `pipeline/llm.mjs`; GitHub Models se quitó a propósito), #179 (pide GPU; el proyecto cuesta 0), #181 (Actions ya usa ffmpeg nativo), #246 (`pipeline/ab_tests.mjs` solo mide cohortes de formato; en Shorts la miniatura pesa poco y YouTube ya trae su prueba nativa), #254 (apunta a `clipper/`, apagado desde el 2026-10-24), #245 (el radar es un script en Actions; no hay servidores MCP que conectar), #256 (encuestas con Playwright sobre YouTube Studio: frágil y contra sus términos). Cuando Juan los cierre, pasan a "Ya cerrados".
+
+Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #146, #122, #123, #132, #133, #134, #45, #187 y #190.
 
 **Depende de Juan**
 - Decidir qué pasa con The Data Lens tras el clipping: reactivar, dejar solo métricas o cerrar.
