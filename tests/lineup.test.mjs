@@ -88,6 +88,38 @@ describe("buildLineup", () => {
     expect(withIdea.filter((i) => i.idea.id === "t2").every((i) => i.niche === "animales_tiernos")).toBe(true);
     expect(new Set(withIdea.map((i) => i.idea.id)).size).toBe(withIdea.length);
   });
+  it("sin campo demanda el plan es idéntico (regresión)", () => {
+    const bank = [
+      { id: "t1", kind: "idea", text: "Cachorro vs espejo", state: "BACKLOG", priority: 20, niche: "animales_tiernos" },
+      { id: "t2", kind: "idea", text: "Tema sin nicho", state: "BACKLOG", priority: 15 },
+    ];
+    const conVacio = bank.map((b) => ({ ...b }));
+    const a = buildLineup({ ...base, bank });
+    const b = buildLineup({ ...base, bank: conVacio });
+    expect(b).toEqual(a);
+    expect(a.descartadas_por_demanda).toBeUndefined();
+    expect(a.items.filter((i) => i.idea).every((i) => i.idea.angulos === undefined)).toBe(true);
+  });
+  it("idea con demanda 'descartar' no se asigna y queda registrada", () => {
+    const bank = [
+      { id: "t1", kind: "idea", text: "Cachorro vs espejo", state: "BACKLOG", priority: 20, niche: "animales_tiernos", demanda: { veredicto: "descartar", angulos: [] } },
+      { id: "t2", kind: "idea", text: "Otra idea", state: "BACKLOG", priority: 5, niche: "animales_tiernos" },
+    ];
+    const l = buildLineup({ ...base, bank });
+    expect(l.items.some((i) => i.idea && i.idea.id === "t1")).toBe(false);
+    expect(l.items.some((i) => i.idea && i.idea.id === "t2")).toBe(true);
+    expect(l.descartadas_por_demanda).toEqual([{ id: "t1", motivo: expect.stringContaining("demanda") }]);
+  });
+  it("idea subida (mayor prioridad) se asigna antes y expone sus ángulos", () => {
+    const bank = [
+      { id: "a", kind: "idea", text: "A", state: "BACKLOG", priority: 10, niche: "animales_tiernos" },
+      { id: "b", kind: "idea", text: "B", state: "BACKLOG", priority: 15, niche: "animales_tiernos", demanda: { veredicto: "subir", angulos: ["Ángulo uno que engancha", "Ángulo dos que engancha"] } },
+    ];
+    const l = buildLineup({ ...base, bank });
+    const primera = l.items.find((i) => i.idea);
+    expect(primera.idea.id).toBe("b");
+    expect(primera.idea.angulos).toEqual(["Ángulo uno que engancha", "Ángulo dos que engancha"]);
+  });
   it("pieza en experimento de gancho no recibe ideas de gancho", () => {
     const bank = [{ id: "h1", kind: "hook", text: "Gancho", state: "BACKLOG", priority: 30 }];
     const l = buildLineup({ ...base, bank, experiment: { id: "e", variable: "hook", arms: ["question", "statement"], niche: "animales_tiernos" } });

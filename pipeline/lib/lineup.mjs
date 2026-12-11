@@ -81,7 +81,10 @@ export function buildLineup(input = {}) {
   // Ideas del banco para este canal, mejor priorizadas primero, sin repetir, y SOLO donde encajan:
   // idea con nicho -> ese nicho; hook/título/formato (genéricas) -> cualquiera; idea de tema sin nicho ->
   // solo el nicho líder. Una pieza en experimento de gancho no recibe ideas de gancho (una variable).
-  const ideas = (input.bank || []).filter((b) => b && b.state === "BACKLOG" && (!b.channel || b.channel === (input.channel || "auto2")))
+  // Demanda (T-066): una idea con veredicto "descartar" no se asigna (queda en el banco, solo se omite).
+  const ideasCanal = (input.bank || []).filter((b) => b && b.state === "BACKLOG" && (!b.channel || b.channel === (input.channel || "auto2")));
+  const descartadasPorDemanda = ideasCanal.filter((b) => b.demanda && b.demanda.veredicto === "descartar");
+  const ideas = ideasCanal.filter((b) => !(b.demanda && b.demanda.veredicto === "descartar"))
     .sort((a, b) => (+b.priority || 0) - (+a.priority || 0));
   const usedIdeas = new Set();
   const leaderKey = Object.entries(input.allocation || {}).sort((a, b) => b[1] - a[1])[0];
@@ -149,7 +152,7 @@ export function buildLineup(input = {}) {
       niche: nicheKey, niche_label: label, variant,
       status,
       video_id: match ? match.video_id : null, title: match ? match.title : null,
-      idea: idea ? { id: idea.id, text: idea.text, priority: idea.priority } : null,
+      idea: idea ? { id: idea.id, text: idea.text, priority: idea.priority, ...(idea.demanda && Array.isArray(idea.demanda.angulos) && idea.demanda.angulos.length ? { angulos: idea.demanda.angulos.slice(0, 3) } : {}) } : null,
       experiment,
       confidence: confidenceOf(+meta.n || 0),
       record: {
@@ -175,6 +178,7 @@ export function buildLineup(input = {}) {
     summary: { planeado: count("planeado"), produciendo: count("produciendo"), programado: count("programado"), publicado: count("publicado"), sin_tiempo: count("sin_tiempo"), vencido: count("vencido") },
     experiment: exp,
     knowledge,
+    ...(descartadasPorDemanda.length ? { descartadas_por_demanda: descartadasPorDemanda.map((b) => ({ id: b.id ?? null, motivo: "demanda baja (veredicto descartar)" })) } : {}),
   };
 }
 
