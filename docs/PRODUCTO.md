@@ -322,9 +322,9 @@ flowchart LR
 
 ## Pendiente
 
-- Veredicto del A/B de formato (`un_hecho` contra lista) y, según eso, escalar el ganador.
-- [#152](https://github.com/juanberrio0399/video-forge/issues/152): el CLI de HyperFrames está clavado 41 versiones atrás; [#144](https://github.com/juanberrio0399/video-forge/issues/144): correr Kokoro solo con ONNX, sin PyTorch.
-- Ideas abiertas del radar: [#187](https://github.com/juanberrio0399/video-forge/issues/187) (OIDC para Cloudflare), [#181](https://github.com/juanberrio0399/video-forge/issues/181) (FFmpeg.wasm), [#179](https://github.com/juanberrio0399/video-forge/issues/179) (modelo de video abierto), [#180](https://github.com/juanberrio0399/video-forge/issues/180) (descubribilidad), [#190](https://github.com/juanberrio0399/video-forge/issues/190) (NOTICE y atribución).
+- En orden de ataque: confirmar si el radar sigue fallando con Gemini (sin issue), [#180](https://github.com/juanberrio0399/video-forge/issues/180) (descubribilidad), [#144](https://github.com/juanberrio0399/video-forge/issues/144) (Kokoro solo con ONNX, sin PyTorch), [#152](https://github.com/juanberrio0399/video-forge/issues/152) (el CLI de HyperFrames está clavado en 0.7.68), [#266](https://github.com/juanberrio0399/video-forge/issues/266) (observabilidad con Axiom) y [#271](https://github.com/juanberrio0399/video-forge/issues/271) (AI Foley).
+- Propuestos para cerrar (pendiente de Juan): [#255](https://github.com/juanberrio0399/video-forge/issues/255), [#179](https://github.com/juanberrio0399/video-forge/issues/179), [#181](https://github.com/juanberrio0399/video-forge/issues/181), [#246](https://github.com/juanberrio0399/video-forge/issues/246), [#254](https://github.com/juanberrio0399/video-forge/issues/254), [#245](https://github.com/juanberrio0399/video-forge/issues/245) y [#256](https://github.com/juanberrio0399/video-forge/issues/256).
+- Ya cerrados: [#187](https://github.com/juanberrio0399/video-forge/issues/187) (OIDC para Cloudflare) y [#190](https://github.com/juanberrio0399/video-forge/issues/190) (NOTICE y atribución). El veredicto del A/B de formato ya salió: ganó `un_hecho` ([#191](https://github.com/juanberrio0399/video-forge/pull/191)).
 - Los PR automáticos de Radar siguen pausados hasta que pasen la revisión.
 - Distribución multiplataforma: Telegram y Pinterest están en código, pero Pinterest no tiene credenciales ([DISTRIBUTION.md](DISTRIBUTION.md)).
 - Decidir qué pasa con The Data Lens: reactivar, dejar solo medición o cerrar.
