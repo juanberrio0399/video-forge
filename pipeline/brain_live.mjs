@@ -12,6 +12,7 @@ import { dueEntries, applyReview, hitRate, trim, newEntry } from "./lib/ledger.m
 import { scaleGate, median } from "./lib/niche_rank.mjs";
 import { ODDLY_GOAL, weeklyHookExperiment, isoWeek, attachHookVideos, hookLift, goalEntryFields, hitsSummary, hitoProgress } from "./lib/oddly_goal.mjs";
 import { aplicarTope } from "./lib/variantes_fijas.mjs";
+import { aplicarDemanda, resultadosDeArchivo } from "./lib/demanda.mjs";
 
 const rj = (p, d) => { try { const v = JSON.parse(fs.readFileSync(p, "utf8")); return v == null ? d : v; } catch { return d; } };
 const now = Date.now();
@@ -106,8 +107,20 @@ const hoursET = Array.isArray(bestHours.hours) && bestHours.hours.length ? bestH
 // Oddly es solo Shorts: se descartan ideas del banco que proponen formato largo (sembradas cuando el
 // inventario clasificaba todo como "long" por falta de duración; auditoría BR-12).
 const bankAll = Array.isArray(bankRaw) ? bankRaw : (bankRaw.items || []);
-const bank = bankAll.filter((b) => !/\blong\b|formato largo|video largo/i.test(String((b && b.text) || "")));
+let bank = bankAll.filter((b) => !/\blong\b|formato largo|video largo/i.test(String((b && b.text) || "")));
 if (bankAll.length - bank.length > 0) thoughts.push({ kind: "plan", text: `Descarté ${bankAll.length - bank.length} idea(s) del banco que proponían formato largo: este canal es solo Shorts.` });
+// Demanda (T-066, opcional): si existe state/demanda/oddly-loop.json y es válido, sube o descarta ideas según lo que
+// la gente pide. El archivo es dato no confiable: solo se lee. Sin archivo o corrupto, el banco queda como hoy.
+const demandaOd = resultadosDeArchivo(rj("state/demanda/oddly-loop.json", null), "oddly-loop");
+if (demandaOd.length) {
+  const bankDemanda = aplicarDemanda(bank, demandaOd, "oddly-loop");
+  const con = bankDemanda.filter((b) => b && b.demanda);
+  if (con.length) {
+    bank = bankDemanda;
+    const n = (v) => con.filter((b) => b.demanda.veredicto === v).length;
+    thoughts.push({ kind: "plan", text: `Cruce con lo que la gente pide: ${con.length} idea(s) con dato de demanda (${n("subir")} suben, ${n("descartar")} se omiten, ${n("mantener")} se mantienen).` });
+  }
+}
 const d7vals = Object.values(viewsAtAge).map((r) => r && r.d7).filter((x) => Number.isFinite(Number(x)));
 const d7Median = d7vals.length >= 5 ? median(d7vals) : null;
 

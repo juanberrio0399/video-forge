@@ -71,6 +71,7 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-11 | **Veredicto del A/B de formato:** ganó `un_hecho` (n6 vs n8, mediana +733 pts en animales); se escala y se prueba en satisfying | #191 |
 | 2026-11-27 | **T-016, Oddly sin riesgos con YouTube.** Decidido el 27-nov y hecho el 29-nov. (1) Fuera la pista CC-BY de Kevin MacLeod: la cama de fondo la genera `ambient_bed.mjs` y entra al manifiesto con licencia `original`. Una música sin `music.json` queda `unknown` y la puerta la bloquea. (2) Las banderas de transformación se calculan (`lib/transformacion.mjs`) y los clips sueltos `clip_*` quedan bloqueados a propósito. (3) `trend_oddly` sale por `produce_oddly` con `un_hecho` y `tendencia_global`. (4) Tags por nicho (`lib/oddly_tags.mjs`), animales sin `#asmr`, y el canal se presenta como datos de animales (aplicar con `set_oddly_branding.yml`; la marca anterior queda en `channel.anterior.json`). (5) `produccion_24h` ya no cuenta como "sin video" las corridas en tope | T-016 |
 | 2026-12-12 | **Esquema común de experimentos (v1):** contrato JSON, validador y vectores de referencia para portar la lógica a Python sin compartir datos (`docs/ESQUEMA_EXPERIMENTOS.md`, T-024) | — |
+| 2026-12-12 | **Validar demanda antes de producir (apagado por defecto):** `demanda_check.mjs` consulta last30days aislado y sin claves y marca los ángulos sin verificar (`docs/DEMANDA.md`, T-066) | — |
 
 ## Qué falta
 
