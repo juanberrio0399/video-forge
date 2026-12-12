@@ -394,7 +394,7 @@ describe("ejecutor aislado (con lanzador falso)", () => {
       const { opts, lanzadas } = mk();
       await ejecutarDemanda(opts);
       const s = lanzadas[0];
-      expect(s.cwd.startsWith(path.join(tmp, "local", "DataForge", "last30days"))).toBe(true);
+      expect(s.cwd.startsWith(path.join(tmp, "local", "video-forge", "last30days"))).toBe(true);
       expect(s.cwd).toContain("oddly-loop-2026-12-11");
       expect(fs.existsSync(s.cwd)).toBe(true);
       expect(s.timeoutMs).toBe(LIMITES_EJECUCION.timeoutMs);
@@ -542,7 +542,7 @@ describe("ejecutor aislado (con lanzador falso)", () => {
     expect(temaSeguro("  --flag  $(x) `y` ; z  ")).toBe("flag (x) y z");
     expect(temaSeguro(null)).toBe("");
     expect(temaSeguro("a".repeat(500)).length).toBe(120);
-    expect(resolverRaiz({ LOCALAPPDATA: "X:/L" }, "win32").replace(/\\/g, "/")).toBe("X:/L/DataForge/last30days");
+    expect(resolverRaiz({ LOCALAPPDATA: "X:/L" }, "win32").replace(/\\/g, "/")).toBe("X:/L/video-forge/last30days");
     expect(resolverRaiz({}, "win32")).toBeNull();
     expect(rutaPython("R", "linux")).toBe(path.join("R", "venv", "bin", "python"));
     const e = construirEntorno({ SYSTEMROOT: "S", PATH: "no", AUTH_TOKEN: "x" }, { raiz: "R", salidaDir: "O", plataforma: "linux" });

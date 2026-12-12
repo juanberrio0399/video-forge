@@ -4,7 +4,7 @@
 //
 // Reglas (todas probadas con un lanzador falso en tests/demanda.test.mjs):
 //  - APAGADO por defecto: sin DEMANDA_ACTIVA=1 no corre nada.
-//  - Entorno virtual propio fuera del repo y de OneDrive: <LOCALAPPDATA>/DataForge/last30days (se resuelve al
+//  - Entorno virtual propio fuera del repo y de carpetas sincronizadas: <LOCALAPPDATA>/video-forge/last30days (se resuelve al
 //    ejecutar; ninguna ruta del PC vive en el repo). Si no existe, avisa y sale con código 0.
 //  - Subproceso con spawn SIN shell, argumentos fijos (--no-browser-cookies), solo fuentes sin clave, tiempo
 //    límite duro, carpeta de salida propia y entorno mínimo: sin cookies, sin sesión, sin llaves heredadas.
@@ -34,8 +34,8 @@ export const FUENTES_PAGO = Object.freeze({
 const ENTORNO_PERMITIDO = ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG"];
 
 export function resolverRaiz(env = process.env, plataforma = process.platform) {
-  if (env.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, "DataForge", "last30days");
-  if (plataforma !== "win32" && env.HOME) return path.join(env.HOME, ".local", "share", "DataForge", "last30days");
+  if (env.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, "video-forge", "last30days");
+  if (plataforma !== "win32" && env.HOME) return path.join(env.HOME, ".local", "share", "video-forge", "last30days");
   return null;
 }
 

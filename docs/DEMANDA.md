@@ -80,14 +80,14 @@ se valida y se limpia otra vez antes de usarse.
 
 `spawn` sin shell; argumento fijo `--no-browser-cookies`; entorno armado desde cero (no se hereda nada) con
 `BROWSER_CONSENT=false` y `FROM_BROWSER=off`; sin `AUTH_TOKEN`, `CT0` ni llaves; carpeta de salida propia. El entorno
-virtual vive fuera del repo y de OneDrive, en la carpeta de datos locales del usuario
-(`DataForge/last30days`), que se resuelve al ejecutar.
+virtual vive fuera del repo y de carpetas sincronizadas, en la carpeta de datos locales del usuario
+(`video-forge/last30days`), que se resuelve al ejecutar.
 
 ## Instalación (la hace Juan, una sola vez)
 
 No usar el instalador ni el asistente de primera vez de la herramienta: leen cookies del navegador.
 
-1. Crear el entorno virtual en `<datos locales del usuario>/DataForge/last30days/venv`.
+1. Crear el entorno virtual en `<datos locales del usuario>/video-forge/last30days/venv`.
 2. Descargar un **tag o commit fijo** de `mvanhorn/last30days-skill` (nunca la última versión), verificar su huella
    (SHA del commit o SHA-256 del archivo) e instalar solo lo necesario, incluido `yt-dlp`, dentro de ese entorno.
 3. Anotar aquí el tag/commit y la huella: **pendiente**.
@@ -108,4 +108,4 @@ descargarlo en el workflow queda como decisión de Juan para después.
 
 ## Desinstalar
 
-Mandar a la papelera la carpeta `DataForge/last30days` de los datos locales y borrar `state/demanda/oddly-loop.json`.
+Mandar a la papelera la carpeta `video-forge/last30days` de los datos locales y borrar `state/demanda/oddly-loop.json`.
