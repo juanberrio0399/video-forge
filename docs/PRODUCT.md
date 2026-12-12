@@ -322,9 +322,9 @@ flowchart LR
 
 ## Pending
 
-- Format A/B verdict (`un_hecho` vs. list) and, depending on that, scale the winner.
-- [#152](https://github.com/juanberrio0399/video-forge/issues/152): the HyperFrames CLI is pinned 41 versions behind; [#144](https://github.com/juanberrio0399/video-forge/issues/144): run Kokoro on ONNX only, without PyTorch.
-- Open Radar ideas: [#187](https://github.com/juanberrio0399/video-forge/issues/187) (OIDC for Cloudflare), [#181](https://github.com/juanberrio0399/video-forge/issues/181) (FFmpeg.wasm), [#179](https://github.com/juanberrio0399/video-forge/issues/179) (open video model), [#180](https://github.com/juanberrio0399/video-forge/issues/180) (discoverability), [#190](https://github.com/juanberrio0399/video-forge/issues/190) (NOTICE and attribution).
+- In order of attack: check whether the radar still fails with Gemini (no issue), [#180](https://github.com/juanberrio0399/video-forge/issues/180) (discoverability), [#144](https://github.com/juanberrio0399/video-forge/issues/144) (Kokoro on ONNX only, without PyTorch), [#152](https://github.com/juanberrio0399/video-forge/issues/152) (the HyperFrames CLI is pinned at 0.7.68), [#266](https://github.com/juanberrio0399/video-forge/issues/266) (observability with Axiom) and [#271](https://github.com/juanberrio0399/video-forge/issues/271) (AI Foley).
+- Proposed to close (pending Juan): [#255](https://github.com/juanberrio0399/video-forge/issues/255), [#179](https://github.com/juanberrio0399/video-forge/issues/179), [#181](https://github.com/juanberrio0399/video-forge/issues/181), [#246](https://github.com/juanberrio0399/video-forge/issues/246), [#254](https://github.com/juanberrio0399/video-forge/issues/254), [#245](https://github.com/juanberrio0399/video-forge/issues/245) and [#256](https://github.com/juanberrio0399/video-forge/issues/256).
+- Already closed: [#187](https://github.com/juanberrio0399/video-forge/issues/187) (OIDC for Cloudflare) and [#190](https://github.com/juanberrio0399/video-forge/issues/190) (NOTICE and attribution). The format A/B verdict is in: `un_hecho` won ([#191](https://github.com/juanberrio0399/video-forge/pull/191)).
 - Radar's automatic PRs stay paused until they pass review.
 - Cross-platform distribution: Telegram and Pinterest are in code but Pinterest has no credentials ([DISTRIBUTION.md](DISTRIBUTION.md)).
 - Decide what happens to The Data Lens: reactivate, measurement only, or close.
