@@ -45,6 +45,41 @@ describe("resumir", () => {
   });
 });
 
+describe("corridas en tope (la cola ya cubre 2 dias)", () => {
+  const TOPE = { conclusion: "success", subida: "skipped", motivo: "", tope: true };
+
+  it("verde en tope es 'en_tope', no 'sin_video'", () => {
+    expect(clasificar(TOPE)).toBe("en_tope");
+    expect(clasificar({ conclusion: "success", subida: null, tope: true })).toBe("en_tope");
+  });
+
+  it("el tope no esconde una falla real ni un video subido", () => {
+    expect(clasificar({ conclusion: "failure", subida: "skipped", tope: true })).toBe("fallida");
+    expect(clasificar({ conclusion: "success", subida: "success", tope: true })).toBe("video");
+    expect(clasificar({ conclusion: "cancelled", subida: null, tope: true })).toBe("cancelada");
+  });
+
+  it("20 en tope + 2 videos -> sin alerta y solo 2 corridas", () => {
+    const r = resumir([VIDEO, VIDEO, ...Array(20).fill(TOPE)]);
+    expect(r).toMatchObject({ corridas: 2, videos: 2, en_tope: 20, sin_video: 0, alerta: false });
+    expect(r.motivos).toEqual({});
+  });
+
+  it("mezcla de tope y sin video reales: la alerta sale solo por los reales", () => {
+    const sana = resumir([VIDEO, VIDEO, SIN("x"), ...Array(10).fill(TOPE)]);
+    expect(sana).toMatchObject({ corridas: 3, en_tope: 10, sin_video: 1, alerta: false });
+    const mala = resumir([VIDEO, ...Array(4).fill(SIN("TITULO REPETIDO")), ...Array(10).fill(TOPE)]);
+    expect(mala).toMatchObject({ corridas: 5, videos: 1, sin_video: 4, en_tope: 10, alerta: true });
+    expect(mala.motivos).toEqual({ "TITULO REPETIDO": 4 });
+  });
+
+  it("el mensaje dice cuantas en tope como algo normal", () => {
+    const m = mensaje(resumir([VIDEO, SIN("a"), SIN("a"), SIN("a"), TOPE, TOPE]));
+    expect(m).toContain("solo 1 video(s) en 4 corridas");
+    expect(m).toContain("2 en tope (normal");
+  });
+});
+
 describe("mensaje", () => {
   it("dice cuantos videos, cuantas sin video y por que", () => {
     const m = mensaje(resumir([VIDEO, SIN("TITULO REPETIDO"), SIN("TITULO REPETIDO"), ROJA]));

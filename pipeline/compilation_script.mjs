@@ -9,6 +9,7 @@ import fs from "node:fs";
 import { TEXT_MODELS } from "./_models.mjs";
 import { genText } from "./llm.mjs";
 import { revisar } from "./lib/titulos.mjs";
+import { promptBlock, QUESTION_TEMPLATES } from "./lib/hook_library.mjs";
 
 const [niche = "satisfying", out = "voicemap.json", variant = "narrado", kind = "video"] = process.argv.slice(2);
 
@@ -36,6 +37,12 @@ const bloqueNoRepetir = noRepetir.length
   ? `TITLES ALREADY USED on this channel (most recent last) — writing any of them again is forbidden, and so is a reworded version of the same idea: ${noRepetir.join(" | ")}. ` +
     "Pick a DIFFERENT subject (another animal, object or phenomenon) from the most recent ones, not just a new wording. "
   : "";
+
+// Biblioteca de ganchos MEDIDA (hooks.yml -> channel/auto2/hook_library.json; produce_oddly la baja).
+// promptBlock solo usa descripciones fijas + numeros: nada de texto de R2 entra al prompt.
+// Sin archivo, vacio o invalido -> bloque vacio y el prompt queda como antes.
+let hookLib = {};
+try { hookLib = JSON.parse(fs.readFileSync("hook_library.json", "utf8")); } catch { hookLib = {}; }
 
 /** Revisa el titulo, reintenta una vez con la queja, y si insiste no produce.
  *  `exigirPregunta` es una preferencia, no una puerta: si tras reintentar sigue sin ser pregunta
@@ -154,8 +161,11 @@ function limpiar(valor, max) {
 //   - ~15-20 s (no 60-91)
 //   - titulo = pregunta concreta sobre ese sujeto
 if (variant === "un_hecho") {
+  // un_hecho es un brazo del A/B: su forma (un sujeto, titulo pregunta) no se toca; el bloque
+  // solo orienta el TIPO de pregunta, por eso en USAR solo entran plantillas de pregunta.
+  const bloqueGanchos = promptBlock(hookLib, { onlyUse: QUESTION_TEMPLATES, exclude: ["number_list"] });
   const scr = await gemini(
-    `Eres guionista de un canal faceless en INGLES (audiencia EEUU) tipo "${label}". ${ideaBlock}${bloqueNoRepetir}` +
+    `Eres guionista de un canal faceless en INGLES (audiencia EEUU) tipo "${label}". ${ideaBlock}${bloqueGanchos}${bloqueNoRepetir}` +
     `Escribe un Short de UN SOLO HECHO: elige UN sujeto concreto (un animal, un objeto, un fenomeno) ` +
     `y UN hecho sorprendente y VERIFICABLE sobre el. Nada de listas, nada de "10 datos". ` +
     `El video entero muestra ESE sujeto: todas las queries de stock son del mismo sujeto, en planos distintos. ` +
@@ -201,8 +211,10 @@ if (variant === "un_hecho") {
 // Es lo más fiel al ASMR real: mandan el SONIDO y el VISUAL. Robusto: si Gemini no está,
 // armamos la lista con el pool del nicho -> la producción NO depende de la IA.
 if (variant === "puro") {
+  // En puro el titulo es PREGUNTA (A/B hook_question_vs_statement): USAR solo plantillas de pregunta.
+  const bloqueGanchos = promptBlock(hookLib, { onlyUse: QUESTION_TEMPLATES });
   const scr = await gemini(
-    `Eres curador de un canal ASMR / "oddly satisfying" en YouTube (audiencia EEUU). ${ideaBlock}${bloqueNoRepetir}` +
+    `Eres curador de un canal ASMR / "oddly satisfying" en YouTube (audiencia EEUU). ${ideaBlock}${bloqueGanchos}${bloqueNoRepetir}` +
     `Elige 14 clips de stock MUY satisfying/ASMR (cortes limpios, agua, slime, arena cinética, prensa hidráulica, pintura, resina, etc.). ` +
     `Inspírate en o elige de: ${pool}. Cada "query" = término de búsqueda de stock en INGLES. ` +
     `Para cumplir con políticas de transformación (YPP inauthentic content), incluye para cada beat un breve texto o dato en pantalla relevante ("insight") que aporte valor único. ` +
@@ -235,9 +247,12 @@ if (variant === "puro") {
 const LEARN = (process.env.ODDLY_LEARN || "").trim();
 const learnBlock = LEARN ? `LO QUE MAS RINDE EN ESTE CANAL (estudia el ESTILO de gancho y estructura de estos ganadores y escribe en ese espiritu; NO copies el tema): ${LEARN}\n` : "";
 
+// "narrado" (la lista) es el brazo de CONTROL del A/B de formato: el bloque no menciona
+// number_list para no empujar el control hacia el otro brazo.
+const bloqueGanchos = promptBlock(hookLib, { exclude: ["number_list"] });
 const prompt =
   `Eres guionista EXPERTO de un canal faceless de YouTube en INGLES (audiencia EEUU) tipo "${label}". ` +
-  `Estilo: ${NICHE_STYLE}\n${EXPERT_RULES}\n${learnBlock}${ideaBlock}${bloqueNoRepetir}` +
+  `Estilo: ${NICHE_STYLE}\n${EXPERT_RULES}\n${learnBlock}${ideaBlock}${bloqueGanchos}${bloqueNoRepetir}` +
   `Escribe el guion de UNA compilación con ALTA RETENCION. Cada "beat" = un clip de stock con su narración corta. ` +
   `La narración da valor ORIGINAL (dato/curiosidad/comentario), no describe lo obvio. Tono acorde al nicho. ` +
   `El "query" de cada beat es un termino de busqueda de STOCK en ingles (elige de o inspirate en: ${pool}). ` +

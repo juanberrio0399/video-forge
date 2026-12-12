@@ -33,6 +33,58 @@ describe("scoreVideo — veredicto", () => {
   });
 });
 
+describe("scoreVideo — retención por video (avg_view_pct)", () => {
+  const base = { video_id: "r", title: "Why X?", age_days: 10, views: 5000, likes: 100, vs_baseline_pct: 50 };
+  const curva = { hook_score: 0.9, early_drop_pct: 20 };
+  // Lo que devolvía scoreVideo antes de este cambio (sin los tres campos nuevos).
+  const sinNuevos = (s) => { const { avg_view_pct, avg_view_sec, engaged_views, ...rest } = s; return rest; };
+
+  it("regresión: sin avg_view_pct el resultado es el mismo de antes", () => {
+    expect(sinNuevos(scoreVideo(base))).toEqual({
+      video_id: "r", title: "Why X?", format: null, hook_type: "question", niche: null, variant: null,
+      vpd: null, vs_baseline_pct: 50, perf_score: 0.75, retention_score: null, engagement_score: 0.4,
+      confidence: sinNuevos(scoreVideo(base)).confidence, overall: 65, mature: true, verdict: "SCALE",
+      reasons: ["50% sobre la mediana del canal"],
+    });
+    const conCurva = scoreVideo(base, curva);
+    expect(conCurva.retention_score).toBe(0.77);
+    expect(conCurva.overall).toBe(Math.round(((0.5 * 0.75 + 0.3 * 0.77 + 0.2 * 0.4) / 1.0) * 100));
+    expect([conCurva.avg_view_pct, conCurva.avg_view_sec, conCurva.engaged_views]).toEqual([null, null, null]);
+  });
+
+  it("con curva, avg_view_pct NO cambia el score (manda la curva)", () => {
+    const a = scoreVideo(base, curva);
+    const b = scoreVideo(base, { ...curva, avg_view_pct: 10 });
+    expect(b.overall).toBe(a.overall);
+    expect(b.retention_score).toBe(a.retention_score);
+    expect(b.avg_view_pct).toBe(10);
+  });
+
+  it("sin curva, avg_view_pct entra al overall", () => {
+    const sin = scoreVideo(base);
+    const alto = scoreVideo(base, { avg_view_pct: 95 });
+    const bajo = scoreVideo(base, { avg_view_pct: 20 });
+    expect(alto.retention_score).toBe(0.95);
+    expect(bajo.retention_score).toBe(0.2);
+    expect(alto.overall).toBeGreaterThan(sin.overall);
+    expect(bajo.overall).toBeLessThan(sin.overall);
+  });
+
+  it("un video SIN curva con avg_view_pct bajo NO pierde SCALE", () => {
+    const s = scoreVideo(base, { avg_view_pct: 15, avg_view_sec: 4, engaged_views: 2000 });
+    expect(s.verdict).toBe("SCALE");
+    expect(s.reasons).not.toContain("retención sana");
+    expect(s.engaged_views).toBe(2000);
+    expect(s.avg_view_sec).toBe(4);
+  });
+
+  it("toma las métricas del episodio si el índice no las trae", () => {
+    const s = scoreVideo({ ...base, avg_view_pct: 60, avg_view_sec: 18, engaged_views: 900 }, null);
+    expect([s.avg_view_pct, s.avg_view_sec, s.engaged_views]).toEqual([60, 18, 900]);
+    expect(s.retention_score).toBe(0.6);
+  });
+});
+
 describe("findOutliers", () => {
   const eps = [
     { video_id: "o1", title: "Why this?", age_days: 10, views: 800, vs_baseline_pct: 120, vpd: 22, format: "short" }, // ratio 2.2

@@ -1,5 +1,47 @@
 import { describe, it, expect } from "vitest";
-import { evaluateRequirement, evaluateTier, evaluateYpp, stockPace, worstStatus, YPP_TIERS } from "../pipeline/lib/ypp.mjs";
+import { evaluateRequirement, evaluateTier, evaluateYpp, stockPace, worstStatus, YPP_TIERS, pickShortsViews, sumByContentType } from "../pipeline/lib/ypp.mjs";
+
+describe("pickShortsViews (base del avance)", () => {
+  it("con engaged usa engaged y guarda las crudas", () => {
+    expect(pickShortsViews(150000, 90000)).toEqual({ value: 90000, raw: 150000, basis: "engaged" });
+  });
+  it("sin engaged cae a views y lo marca", () => {
+    expect(pickShortsViews(150000, null)).toEqual({ value: 150000, raw: 150000, basis: "views" });
+    expect(pickShortsViews(150000, undefined).basis).toBe("views");
+  });
+  it("engaged 0 es un dato (no cae a views)", () => {
+    expect(pickShortsViews(10, 0)).toEqual({ value: 0, raw: 10, basis: "engaged" });
+  });
+  it("sin ningún dato -> null, nunca cero", () => {
+    expect(pickShortsViews(null, null)).toEqual({ value: null, raw: null, basis: null });
+  });
+});
+
+describe("sumByContentType (columnas por nombre)", () => {
+  const H = (...n) => n.map((name) => ({ name }));
+  const rows = [["shorts", 1000, 600, 50], ["videoOnDemand", 300, 200, 900], ["liveStream", 5, 4, 30]];
+  it("suma Shorts por la columna pedida", () => {
+    const h = H("creatorContentType", "views", "engagedViews", "estimatedMinutesWatched");
+    expect(sumByContentType(h, rows, "views")).toBe(1000);
+    expect(sumByContentType(h, rows, "engagedViews")).toBe(600);
+    expect(sumByContentType(h, rows, "estimatedMinutesWatched", false)).toBe(930);
+  });
+  it("columnas en otro orden dan lo mismo", () => {
+    const h = H("engagedViews", "creatorContentType", "estimatedMinutesWatched", "views");
+    const r = rows.map(([t, v, e, m]) => [e, t, m, v]);
+    expect(sumByContentType(h, r, "engagedViews")).toBe(600);
+    expect(sumByContentType(h, r, "views")).toBe(1000);
+  });
+  it("métrica ausente -> null (respaldo sin engagedViews)", () => {
+    expect(sumByContentType(H("creatorContentType", "views"), [["shorts", 10]], "engagedViews")).toBe(null);
+  });
+  it("la base engaged entra al avance con la clave de siempre", () => {
+    const p = pickShortsViews(sumByContentType(H("creatorContentType", "views", "engagedViews"), [["SHORTS", 3000, 1800]], "views"),
+      sumByContentType(H("creatorContentType", "views", "engagedViews"), [["SHORTS", 3000, 1800]], "engagedViews"));
+    const r = evaluateRequirement(YPP_TIERS.full.either[0], { shorts_views_90d: p.value }, [], { nowMs: Date.parse("2026-09-14T12:00:00Z"), deadline: "2026-12-31" });
+    expect(r.cur).toBe(1800);
+  });
+});
 
 const DAY = 86400000;
 const NOW = Date.parse("2026-09-14T12:00:00Z");

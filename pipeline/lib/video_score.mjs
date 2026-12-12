@@ -15,7 +15,8 @@ const MATURE_DAYS = 5;            // Analytics va 2-3 días atrás; <5d aún no 
 const MIN_VIEWS = 50;            // muy pocas vistas -> sin señal
 
 // ep: episodio (episode_calc) con vpd, vs_baseline_pct, age_days, views, likes.
-// ret: retención opcional { hook_score, early_drop_pct }.
+// ret: retención opcional { hook_score, early_drop_pct } (curva) y/o { avg_view_pct,
+// avg_view_sec, engaged_views } (métricas por video, de retentionIndex o del episodio).
 export function scoreVideo(ep = {}, ret = null, opts = {}) {
   const matureDays = opts.matureDays != null ? opts.matureDays : MATURE_DAYS;
   const minViews = opts.minViews != null ? opts.minViews : MIN_VIEWS;
@@ -27,12 +28,22 @@ export function scoreVideo(ep = {}, ret = null, opts = {}) {
   const perf = ratio == null ? null : clamp01(ratio / 2); // ratio 2 -> 1.0 ; 1 -> 0.5
 
   // Retención (si hay curva): hook alto + poca caída inicial.
-  let retention = null;
+  let curveRetention = null;
   if (ret && (Number.isFinite(ret.hook_score) || Number.isFinite(ret.early_drop_pct))) {
     const hk = Number.isFinite(ret.hook_score) ? clamp01(ret.hook_score / 1.2) : 0.5;
     const drop = Number.isFinite(ret.early_drop_pct) ? clamp01(1 - ret.early_drop_pct / 100) : 0.5;
-    retention = clamp01(0.6 * hk + 0.4 * drop);
+    curveRetention = clamp01(0.6 * hk + 0.4 * drop);
   }
+  // Métricas por video (todos los Shorts): del índice de retención o, si no, del episodio.
+  const pick = (k) => {
+    const a = ret && ret[k] != null ? Number(ret[k]) : null;
+    if (a != null && Number.isFinite(a)) return a;
+    const b = ep[k] != null ? Number(ep[k]) : null;
+    return b != null && Number.isFinite(b) ? b : null;
+  };
+  const avgViewPct = pick("avg_view_pct"), avgViewSec = pick("avg_view_sec"), engagedViews = pick("engaged_views");
+  // Sin curva, el % visto medio alimenta el score (no el veredicto: ver abajo).
+  const retention = curveRetention != null ? curveRetention : (avgViewPct != null ? clamp01(avgViewPct / 100) : null);
 
   // Engagement: likes/vistas (~5% = tope sano).
   const engagement = clamp01((views > 0 ? (Number(ep.likes) || 0) / views : 0) / 0.05);
@@ -46,22 +57,23 @@ export function scoreVideo(ep = {}, ret = null, opts = {}) {
   const wsum = parts.reduce((a, [w]) => a + w, 0) || 1;
   const overall = Math.round((parts.reduce((a, [w, v]) => a + w * v, 0) / wsum) * 100);
 
-  // Veredicto.
+  // Veredicto. La puerta de SCALE (y el aviso de hook flojo) mira SOLO la retención de CURVA:
+  // el % visto medio no la cambia (un Short largo con % bajo puede ser un buen Short).
   let verdict, reasons = [];
   if (!mature) {
     verdict = "TEST_AGAIN";
     reasons.push(ep.age_days != null && ep.age_days < matureDays ? `aún joven (${ep.age_days}d)` : `pocos datos (${views} vistas)`);
-  } else if (ratio != null && ratio >= SCALE_RATIO && (retention == null || retention >= 0.5)) {
+  } else if (ratio != null && ratio >= SCALE_RATIO && (curveRetention == null || curveRetention >= 0.5)) {
     verdict = "SCALE";
     reasons.push(`${Math.round((ratio - 1) * 100)}% sobre la mediana del canal`);
-    if (retention != null && retention >= 0.5) reasons.push("retención sana");
+    if (curveRetention != null && curveRetention >= 0.5) reasons.push("retención sana");
   } else if (ratio != null && ratio < STOP_RATIO) {
     verdict = "STOP";
     reasons.push(`${Math.round((1 - ratio) * 100)}% bajo la mediana`);
   } else {
     verdict = "ITERATE";
     reasons.push(ratio != null ? `cerca de la mediana (${ratio.toFixed(2)}x)` : "sin baseline");
-    if (retention != null && retention < 0.5) reasons.push("retención floja (mejora el hook)");
+    if (curveRetention != null && curveRetention < 0.5) reasons.push("retención floja (mejora el hook)");
   }
 
   return {
@@ -73,6 +85,7 @@ export function scoreVideo(ep = {}, ret = null, opts = {}) {
     perf_score: perf == null ? null : Math.round(perf * 100) / 100,
     retention_score: retention == null ? null : Math.round(retention * 100) / 100,
     engagement_score: Math.round(engagement * 100) / 100,
+    avg_view_pct: avgViewPct, avg_view_sec: avgViewSec, engaged_views: engagedViews,
     confidence, overall, mature, verdict, reasons,
   };
 }

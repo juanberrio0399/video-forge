@@ -29,8 +29,10 @@ export function cleanTitle(t, max = 100) {
 export function hashtagsFor(v, channel) {
   if (channel === "data-lens") return "#shorts #history #facts #dataviz";
   const label = String((v && v.niche_label) || "").toLowerCase();
+  // Animales primero: su etiqueta es "Animales tiernos / ASMR" y antes caia en la regla de ASMR.
+  // Los animales son datos curiosos, no ASMR (T-016): sin #asmr.
+  if (/animal/.test(label)) return "#shorts #animals #animalfacts #cute";
   if (/satisf|relax|asmr/.test(label)) return "#shorts #satisfying #asmr #oddlysatisfying";
-  if (/animal/.test(label)) return "#shorts #animals #cute #asmr";
   if (/space|cosmos|nat/.test(label)) return "#shorts #space #relaxing #nature";
   return "#shorts #satisfying #oddlysatisfying";
 }

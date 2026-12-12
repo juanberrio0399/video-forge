@@ -5,15 +5,13 @@ name: Shorts — analisis IA (sugiere cuantos y cuales)
 # No genera nada aqui: solo propone el plan (se guarda en R2).
 
 on:
-  # Diario, 30 min despues del Short de Historia (12:00 UTC), para que si ese dia
-  # se produjo algo nuevo ya este en R2 cuando esto mire.
+  # Solo manual (bot/app). El cron se quitó porque Data Lens está en pausa (#167);
+  # si vuelve, se reactiva aquí.
   #
-  # La guarda del primer paso es lo que hace seguro el cron: este workflow
+  # La guarda sigue siendo necesaria en el disparo manual: este workflow
   # SOBRESCRIBE plan.json entero, asi que sin guarda borraria las aprobaciones que
   # Juan ya hizo y los video_id de los shorts ya subidos — y esos, al quedar sin
   # video_id, se volverian a producir y subir. Ver el paso "Guarda".
-  schedule:
-    - cron: "30 12 * * *"
   workflow_dispatch:
     inputs:
       forzar:
@@ -56,19 +54,22 @@ jobs:
 
       - name: Bajar tiempos + guion ACTIVO de R2
         run: |
-          npx --yes wrangler@4 r2 object get "$BUCKET/audio/$PROJECT/timing.json" --file=timing.json --remote || echo "sin timing"
+          npx --yes wrangler@4 r2 object get "$BUCKET/audio/$PROJECT/timing.json" --file=timing.json --remote || { echo "sin timing"; rm -f timing.json; }
           # Guion del video REALMENTE producido (de R2); si no, el del repo.
           npx --yes wrangler@4 r2 object get "$BUCKET/audio/$PROJECT/voicemap_full.json" --file=voicemap_active.json --remote 2>/dev/null && echo "guion de R2" || cp "projects/$PROJECT/voicemap_full.json" voicemap_active.json
 
       # ----------------------------------------------------------------------
       # Guarda: decide si hay algo nuevo que proponer.
       #
-      # Este workflow sobrescribe plan.json entero. Sin esto, un cron diario:
+      # Este workflow sobrescribe plan.json entero. Sin esto, cada disparo:
       #   1. borraria las aprobaciones que Juan ya hizo desde el chat, y
       #   2. dejaria sin video_id a los shorts YA SUBIDOS, con lo que
       #      shorts_final volveria a producirlos y a subirlos duplicados.
       #
-      # Se salta cuando pasa cualquiera de estas dos cosas:
+      # Primero, siempre (aun con `forzar`): si no hay timing.json con beats, se
+      # salta y avisa por Telegram (sin_timing=true). Sin tiempos no hay plan util.
+      #
+      # Despues, se salta cuando pasa cualquiera de estas dos cosas:
       #   - el guion de origen no ha cambiado desde el ultimo plan (mismo video:
       #     proponer otra vez seria repetirle las mismas sugerencias al chat), o
       #   - el plan actual todavia tiene trabajo sin terminar (algo aprobado que
@@ -93,8 +94,21 @@ jobs:
             const pendientes = shorts.filter((s) => s.approved && !s.video_id).length;
             const sinDecidir = shorts.filter((s) => s.approved === undefined).length;
 
+            // Sin tiempos del video (timing.json ausente, vacio o sin beats) no hay
+            // plan util: va ANTES de forzar, porque forzar no puede inventar tiempos.
+            // Mismo criterio que pipeline/lib/shorts_timing.mjs (readTiming).
+            let hayTiming = false;
+            try {
+              const t = JSON.parse(fs.readFileSync("timing.json", "utf8").trim());
+              hayTiming = !!t && Array.isArray(t.beats) && t.beats.length > 0;
+            } catch {}
+
             let procede = true, motivo = "hay guion nuevo y el plan anterior esta cerrado";
-            if (process.env.FORZAR === "true") {
+            if (!hayTiming) {
+              procede = false;
+              motivo = "no hay tiempos del video en R2 (falta timing.json)";
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "sin_timing=true\n");
+            } else if (process.env.FORZAR === "true") {
               motivo = "forzado a mano";
             } else if (previo.source_hash && previo.source_hash === huella) {
               procede = false;
@@ -111,6 +125,12 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `huella=${huella}\n`);
             console.log(`${procede ? "PROCEDE" : "SE SALTA"}: ${motivo}`);
           '
+
+      # Sin tiempos no se analiza nada, pero se avisa: el disparo desde la app
+      # (startWatch) espera una respuesta en el chat. Texto fijo, sin entradas del usuario.
+      - name: Avisar que no hay video con tiempos
+        if: steps.guarda.outputs.sin_timing == 'true'
+        run: bash pipeline/notify_telegram.sh "🎬 No hay un video con tiempos listo para sugerir Shorts (falta timing.json en R2). Cuando haya uno producido, vuelve a darle."
 
       - name: Avisar arranque
         if: steps.guarda.outputs.procede == 'true'

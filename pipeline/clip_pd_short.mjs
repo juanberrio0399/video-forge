@@ -11,6 +11,11 @@
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import { sourceWH, smartCropVf, finishClip } from "./clip_frame.mjs";
+import { entradaMusica } from "./lib/musica.mjs";
+// Un clip ajeno recortado (1 clip, sin voz, sin guion, sin cama) NO es transformador: la puerta
+// lo rechaza a proposito (riesgo de "contenido reutilizado"). Las banderas salen de lo hecho.
+import { banderas } from "./lib/transformacion.mjs";
+import { etiquetasOddly, unirTags } from "./lib/oddly_tags.mjs";
 
 const [title, niche = "graciosos", outPath = "short.mp4"] = process.argv.slice(2);
 const KEYS = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY2].filter(Boolean);
@@ -97,7 +102,7 @@ console.log("audio original: " + (hadAudio ? "sí" : "no (solo música)"));
 
 // 7) Paquete de publicación + manifiesto de compliance (fuente = dominio público).
 fs.mkdirSync("publish", { recursive: true });
-const pkg = { title: (pick.title || title).slice(0, 100) + " #Shorts", description: `${pick.caption || ""}\n\nClip de "${title}" — dominio público.\n#Shorts #classicmovies #comedy`, tags: ["shorts", "classic movie", "comedy", "silent film", niche], language: "en" };
+const pkg = { title: (pick.title || title).slice(0, 100) + " #Shorts", description: `${pick.caption || ""}\n\nClip de "${title}" — dominio público.\n#Shorts #classicmovies #comedy`, tags: unirTags(etiquetasOddly(niche).tags, ["classic movie", "comedy", "silent film"]), language: "en" };
 fs.writeFileSync("publish/package.json", JSON.stringify(pkg, null, 2));
-fs.writeFileSync("clip_manifest.json", JSON.stringify({ niche, format: "9:16", clips: [{ clip_id: "pd1", source: "archive_org", license: "public-domain", url: `https://archive.org/details/${ident}`, query: title }], transform: { narration: false, original_audio: hadAudio, editing: true, original_script: true, sound_design: true } }, null, 2));
+fs.writeFileSync("clip_manifest.json", JSON.stringify({ niche, format: "9:16", clips: [{ clip_id: "pd1", source: "archive_org", license: "public-domain", url: `https://archive.org/details/${ident}`, query: title }].concat(entradaMusica() || []), transform: { ...banderas({ voz: 0, clips: 1, guion: false, camaSonido: false }), original_audio: hadAudio } }, null, 2));
 console.log(`Short listo -> ${outPath} · "${pkg.title}"`);

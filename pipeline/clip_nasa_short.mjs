@@ -7,6 +7,11 @@
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import { sourceWH, smartCropVf, finishClip } from "./clip_frame.mjs";
+import { entradaMusica } from "./lib/musica.mjs";
+// Un clip ajeno recortado (1 clip, sin voz, sin guion, sin cama) NO es transformador: la puerta
+// lo rechaza a proposito (riesgo de "contenido reutilizado"). Las banderas salen de lo hecho.
+import { banderas } from "./lib/transformacion.mjs";
+import { etiquetasOddly, unirTags } from "./lib/oddly_tags.mjs";
 import { keepFootage, kwOf } from "./footage_filter.mjs";
 
 const [topic, niche = "ciencia_humor", outPath = "short.mp4"] = process.argv.slice(2);
@@ -69,7 +74,7 @@ const hadAudio = finishClip(raw, outPath);
 console.log("audio original: " + (hadAudio ? "sí" : "no (solo música)"));
 
 fs.mkdirSync("publish", { recursive: true });
-const pkg = { title: (mo.title || title).slice(0, 92) + " #Shorts", description: `#Shorts #space #nasa\n\nCredit: NASA (public domain) — ${title}.`, tags: ["shorts", "space", "nasa", "science", niche], language: "en" };
+const pkg = { title: (mo.title || title).slice(0, 92) + " #Shorts", description: `#Shorts #space #nasa\n\nCredit: NASA (public domain) — ${title}.`, tags: unirTags(etiquetasOddly(niche).tags, ["space", "nasa", "science"]), language: "en" };
 fs.writeFileSync("publish/package.json", JSON.stringify(pkg, null, 2));
-fs.writeFileSync("clip_manifest.json", JSON.stringify({ niche, format: "9:16", clips: [{ clip_id: "nasa1", source: "nasa", license: "nasa", url: `https://images.nasa.gov/details-${nasaId}`, query: topic }], transform: { narration: false, original_audio: hadAudio, editing: true, original_script: true, sound_design: true } }, null, 2));
+fs.writeFileSync("clip_manifest.json", JSON.stringify({ niche, format: "9:16", clips: [{ clip_id: "nasa1", source: "nasa", license: "nasa", url: `https://images.nasa.gov/details-${nasaId}`, query: topic }].concat(entradaMusica() || []), transform: { ...banderas({ voz: 0, clips: 1, guion: false, camaSonido: false }), original_audio: hadAudio } }, null, 2));
 console.log(`Short NASA listo -> ${outPath} · "${pkg.title}"`);

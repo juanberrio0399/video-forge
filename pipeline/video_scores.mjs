@@ -4,13 +4,14 @@
 // Uso: node pipeline/video_scores.mjs <episodes.json> <retention.json> <scoresOut.json>
 import fs from "node:fs";
 import { scoreVideo, findOutliers } from "./lib/video_score.mjs";
+import { retentionIndex } from "./lib/retention_calc.mjs";
 
 const [epFile, retFile, outFile] = process.argv.slice(2);
 const read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 
 const episodes = (read(epFile, {}).episodes) || [];
-const retById = {};
-for (const v of (read(retFile, {}).videos) || []) retById[v.video_id] = v;
+// Curvas (15 recientes) + métricas por video de todos los Shorts, unidas por video_id.
+const retById = retentionIndex(read(retFile, {}));
 
 const scores = episodes.map((e) => scoreVideo(e, retById[e.video_id] || null));
 const outliers = findOutliers(episodes);

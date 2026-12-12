@@ -2,7 +2,9 @@
 // Temas en tendencia en OTROS paises (Rusia, Japon, Corea, Brasil, India...) para Oddly Loop.
 // Juan, 26-nov: "un perrito bailando, un atardecer: cosas que no necesitan idioma y traen publico".
 // CAMINO SEGURO: de las tendencias se toma solo el TEMA (perros, atardeceres, nieve...). El video NUNCA se baja de
-// YouTube: el tema se busca en Pexels/Pixabay (licencia libre) con clip_pexels.yml / clip_pixabay.yml.
+// YouTube: trend_oddly.yml lo manda a produce_oddly.yml (niche=tendencia_global, variant=un_hecho) = Short
+// narrado de un solo dato con metraje de Pexels/Pixabay (licencia libre). Las queries de TEMAS estan copiadas
+// en channel/auto2/sources.seed.json -> niches.tendencia_global.queries (tests/tendencia_global.test.mjs lo vigila).
 // Los titulos vienen en muchos idiomas: el diccionario TEMAS trae cada tema en varios idiomas (esa es la "traduccion").
 //
 // Uso: node pipeline/trend_topics.mjs [usados.json] [cuantos]   -> imprime JSON [{tema, query, puntos, paises}]

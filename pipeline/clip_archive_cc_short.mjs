@@ -9,6 +9,11 @@
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import { sourceWH, smartCropVf, finishClip } from "./clip_frame.mjs";
+import { entradaMusica } from "./lib/musica.mjs";
+// Un clip ajeno recortado (1 clip, sin voz, sin guion, sin cama) NO es transformador: la puerta
+// lo rechaza a proposito (riesgo de "contenido reutilizado"). Las banderas salen de lo hecho.
+import { banderas } from "./lib/transformacion.mjs";
+import { etiquetasOddly } from "./lib/oddly_tags.mjs";
 
 const [topic, niche = "graciosos", outPath = "short.mp4"] = process.argv.slice(2);
 const KEYS = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY2].filter(Boolean);
@@ -94,7 +99,7 @@ console.log("audio original: " + (hadAudio ? "sí" : "no (solo música)"));
 
 // 6) Paquete + manifiesto (CC-BY exige atribución; la puerta de compliance lo valida).
 fs.mkdirSync("publish", { recursive: true });
-const pkg = { title: (mo.title || src.title).slice(0, 92) + " #Shorts", description: `#Shorts\n\n${credited ? "Credit: " + attribution + " (edited/clipped)." : "Source: " + src.title + " — Internet Archive (" + src.licKey + ")."}`, tags: ["shorts", niche, "creative commons"], language: "en" };
+const pkg = { title: (mo.title || src.title).slice(0, 92) + " #Shorts", description: `#Shorts\n\n${credited ? "Credit: " + attribution + " (edited/clipped)." : "Source: " + src.title + " — Internet Archive (" + src.licKey + ")."}`, tags: etiquetasOddly(niche).tags, language: "en" };
 fs.writeFileSync("publish/package.json", JSON.stringify(pkg, null, 2));
-fs.writeFileSync("clip_manifest.json", JSON.stringify({ niche, format: "9:16", clips: [{ clip_id: "ac1", source: "archive_cc", license: src.licKey, url: `https://archive.org/details/${src.id}`, attribution: credited ? attribution : "", query: topic }], transform: { narration: false, original_audio: hadAudio, editing: true, original_script: true, sound_design: true } }, null, 2));
+fs.writeFileSync("clip_manifest.json", JSON.stringify({ niche, format: "9:16", clips: [{ clip_id: "ac1", source: "archive_cc", license: src.licKey, url: `https://archive.org/details/${src.id}`, attribution: credited ? attribution : "", query: topic }].concat(entradaMusica() || []), transform: { ...banderas({ voz: 0, clips: 1, guion: false, camaSonido: false }), original_audio: hadAudio } }, null, 2));
 console.log(`Short Archive CC listo -> ${outPath} · "${pkg.title}"`);
