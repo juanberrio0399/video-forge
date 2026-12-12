@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/experimentos/cohorte.schema.json",
+  "title": "Cohorte",
+  "description": "Un A/B por grupos de UNA variable en UN canal: dos variantes y lo medido en cada una.",
+  "type": "object",
+  "required": ["schema_version", "channel", "id", "variable", "metric", "variants", "niche", "min_per_variant", "min_lift", "measured"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1"] },
+    "channel": { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9_-]+$" },
+    "id": { "type": "string" },
+    "variable": { "type": "string" },
+    "metric": { "type": "string" },
+    "variants": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+    "niche": { "type": ["string", "null"] },
+    "min_per_variant": { "type": "number", "minimum": 0 },
+    "min_lift": { "type": "number", "minimum": 0 },
+    "measured": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["n", "mean", "median"],
+        "properties": {
+          "n": { "type": "number", "minimum": 0 },
+          "mean": { "type": ["number", "null"] },
+          "median": { "type": ["number", "null"] }
+        }
+      }
+    }
+  }
+}

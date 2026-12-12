@@ -1,0 +1,37 @@
+{
+  "schema_version": "1",
+  "modulo": "pipeline/lib/analytics_math.mjs y ab_test.mjs",
+  "descripcion": "Casos .5 de Math.round. JS redondea hacia +infinito (12.5 -> 13, -12.5 -> -12); round() de Python redondea a par (12.5 -> 12). El port debe imitar a JS: floor(x + 0.5). Los valores .5 de estos casos son exactos en binario.",
+  "casos": [
+    { "nombre": "pctVsBaseline 12.5 -> 13", "funcion": "pctVsBaseline", "entrada": [9, 8], "esperado": 13 },
+    { "nombre": "pctVsBaseline 37.5 -> 38", "funcion": "pctVsBaseline", "entrada": [11, 8], "esperado": 38 },
+    { "nombre": "pctVsBaseline -12.5 -> -12 (hacia arriba)", "funcion": "pctVsBaseline", "entrada": [7, 8], "esperado": -12 },
+    { "nombre": "pctVsBaseline -37.5 -> -37 (hacia arriba)", "funcion": "pctVsBaseline", "entrada": [5, 8], "esperado": -37 },
+    { "nombre": "pctVsBaseline: base 0 -> null", "funcion": "pctVsBaseline", "entrada": [5, 0], "esperado": null },
+    { "nombre": "pctVsBaseline: texto -> null", "funcion": "pctVsBaseline", "entrada": ["x", 8], "esperado": null },
+    { "nombre": "sampleConfidence 12.5 -> 0.13", "funcion": "sampleConfidence", "entrada": [1, 7], "esperado": 0.13 },
+    { "nombre": "sampleConfidence 37.5 -> 0.38", "funcion": "sampleConfidence", "entrada": [3, 5], "esperado": 0.38 },
+    { "nombre": "sampleConfidence: n=10 con k por defecto -> 0.5", "funcion": "sampleConfidence", "entrada": [10], "esperado": 0.5 },
+    { "nombre": "sampleConfidence: sin muestra -> 0", "funcion": "sampleConfidence", "entrada": [null], "esperado": 0 },
+    { "nombre": "measure: media 0.25 -> 2.5 -> 3 -> 0.3", "funcion": "measure", "entrada": [{ "a": [{ "m": 0.2 }, { "m": 0.3 }] }, "m"], "esperado": { "a": { "n": 2, "mean": 0.3, "median": 0.25 } } },
+    { "nombre": "measure: media -0.25 -> -2.5 -> -2 -> -0.2", "funcion": "measure", "entrada": [{ "a": [{ "m": -0.2 }, { "m": -0.3 }] }, "m"], "esperado": { "a": { "n": 2, "mean": -0.2, "median": -0.25 } } },
+    {
+      "nombre": "decide: lift 20.25 -> 202.5 -> 203 -> 20.3",
+      "funcion": "decide",
+      "entrada": [
+        { "a": { "n": 4, "mean": 0, "median": 30.25 }, "b": { "n": 4, "mean": 0, "median": 10 } },
+        {}
+      ],
+      "esperado": { "verdict": "WINNER:a", "leader": "a", "lift": 20.3, "confidence": 0.29, "reason": "a supera a b por 20.3 (>= 20)" }
+    },
+    {
+      "nombre": "decide: lift -> redondeo con la otra variante al frente (20.25 en b)",
+      "funcion": "decide",
+      "entrada": [
+        { "a": { "n": 4, "mean": 0, "median": 10 }, "b": { "n": 4, "mean": 0, "median": 30.25 } },
+        {}
+      ],
+      "esperado": { "verdict": "WINNER:b", "leader": "b", "lift": 20.3, "confidence": 0.29, "reason": "b supera a a por 20.3 (>= 20)" }
+    }
+  ]
+}
