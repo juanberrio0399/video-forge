@@ -99,7 +99,7 @@ Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #14
 - **La verdad está en R2.** `sync_cadence.yml` pisa la cadencia viva con el seed del repo: poner el seed al día **antes** de dispararlo.
 - **Un "success" no prueba nada.** Hay que leer el log. Ojo al buscar en logs de Actions: incluyen la definición de cada comando (parece que todo corrió) y `429` aparece dentro de las marcas de tiempo.
 - **Workflows deshabilitados desde la interfaz** no se arreglan editando el YAML: hay que habilitarlos (`gh workflow enable`).
-- **YAML válido no es bash válido.** `tests/workflows_bash.test.mjs` pasa cada `run:` por `bash -n`.
+- **YAML válido no es bash válido.** `tests/workflows_bash.test.mjs` pasa cada `run:` por `bash -n`. En Windows usa el bash que trae Git: el del PATH puede faltar (`spawnSync bash ENOENT`).
 - **`inventory_cache.json` no es fuente**: lo escribe el bot solo al abrir la app y 7 workflows lo borran a propósito.
 - **Los tests deben usar la forma real de los datos.** En `state.json`, `shorts` es un conteo, no una lista.
 - **Protección de `main`**: rama al día (`strict`) y conversaciones resueltas; CodeQL abre hilos que bloquean el merge.
