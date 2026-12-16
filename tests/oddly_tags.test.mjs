@@ -55,15 +55,6 @@ describe("cableado", () => {
     expect(wf).not.toContain("#ASMR");
     expect(wf).toContain("etiquetasOddly(process.env.NICHE,process.env.VARIANT)");
   });
-  it("los clippers sacan los tags de etiquetasOddly (ni el nicho literal ni 'funny')", () => {
-    const clippers = fs.readdirSync(path.join(RAIZ, "pipeline")).filter((f) => /^clip_.*_short\.mjs$/.test(f));
-    for (const f of clippers) {
-      const src = fs.readFileSync(path.join(RAIZ, "pipeline", f), "utf8");
-      expect(src, f).toMatch(/tags: (unirTags\()?etiquetasOddly\(niche\)/);
-      expect(src, f).not.toMatch(/tags: \[[^\]]*\bniche\b/);
-      expect(src, f).not.toMatch(/"funny"\]/);
-    }
-  });
   it("la marca del canal habla de datos de animales primero", () => {
     const c = JSON.parse(fs.readFileSync(path.join(RAIZ, "channel", "auto2", "branding", "channel.json"), "utf8"));
     expect(c.description.startsWith("Oddly Loop: one curious animal fact per Short, asked as a question.")).toBe(true);

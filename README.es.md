@@ -89,7 +89,7 @@ Hacen falta los secretos de [docs/OPERACION.md](docs/OPERACION.md#secretos-y-var
 |---|---|
 | `pipeline/*.mjs`, `*.py` | ~130 scripts de la fábrica: guion, voz, ensamblaje, YouTube, reportes, cerebro, radar. Cada uno abre con un comentario de qué hace y cuándo corre. |
 | `pipeline/lib/` | Lógica **pura** (sin red ni disco): ranking de nichos, scoring, ledger, lineup, cuentas de YPP, alertas. Es lo que cubren los tests. |
-| `.github/workflows/` | 84 workflows, uno por paso; se encadenan con `workflow_dispatch` usando el PAT. |
+| `.github/workflows/` | 79 workflows, uno por paso; se encadenan con `workflow_dispatch` usando el PAT. |
 | `bot/` | Worker de Cloudflare: `/api/*`, la Mini App de Telegram (`/os`, `/cerebro`) y el cron de 30 min que compensa los crons que GitHub se salta. |
 | `radar-bot/` | Worker aparte: la Mini App de Radar (ejecutar → revisar → merge de PRs). |
 | `shared/` | Piezas de UI compartidas por los bots (shell, tokens, la vista unificada de "hoy"). |

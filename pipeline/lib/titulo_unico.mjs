@@ -3,7 +3,7 @@
 //
 // Por qué aquí: la guarda del guionista comparaba contra channel/auto2/titles.json, que solo escribe
 // produce_oddly y que las corridas en paralelo se pisan (202 títulos para 597 videos al 2026-11-02).
-// Clippers y space_* no revisaban nada. Resultado: 46 títulos repetidos en 118 videos. Antes de subir
+// Los clippers (ya retirados) y space_* no revisaban nada. Resultado: 46 títulos repetidos en 118 videos. Antes de subir
 // se compara contra TODOS los videos del canal (públicos, privados y programados), leídos de YouTube.
 
 import { normalizar } from "./titulos.mjs";

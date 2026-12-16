@@ -29,7 +29,7 @@ meta es **improbable**; producir más no la cierra.
 | BR-11 | Dato faltante como cero, memoria sobrescrita | `pipeline/nonempty.mjs`: una fuente vacía no sobrescribe la memoria; las alertas ignoran claves ausentes. |
 | BR-12 | Todo Oddly clasificado como largo | El inventario trae la duración de cada video. |
 | BR-13 | Experimentos que cambian todo a la vez | El plan diario prueba una sola variable (gancho) en un solo nicho. |
-| BR-17 | Clips de terceros pasaron la puerta legal | Clips de Internet Archive apagados (`ARCHIVE_CLIPS=off`). |
+| BR-17 | Clips de terceros pasaron la puerta legal | Clips de Internet Archive retirados (flujos, paso diario y botones del bot). |
 
 ## Cerebro en vivo
 
