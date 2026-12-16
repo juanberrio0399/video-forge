@@ -3,7 +3,7 @@
 // plan vacío -> hoy no se produce y la cola DRENA (el cerebro ve resultados a ~1 día, no a ~1 semana).
 // Uso: node pipeline/plan_capacity.mjs <plan.txt> <occupiedCsv> <bufferHours> <queueOut.json> [perSlot]
 //   perSlot: 1 = ritmo cómodo; 2 = AGRESIVO (12/día, cuando el Cerebro dice que el canal va atrás).
-//   Imprime en stdout el nº de cupos libres (el workflow avisa si hoy no hay cupo).
+//   Imprime en stdout el nº de cupos libres (para presupuestar también los clips).
 import fs from "node:fs";
 import { freeSlotsInWindow } from "./lib/queue.mjs";
 
@@ -39,4 +39,4 @@ const queue = {
 if (queueOut) fs.writeFileSync(queueOut, JSON.stringify(queue, null, 2));
 
 console.error(`plan_capacity: cola ${q.scheduled_ahead} agendados (hasta ${q.last_publish_at || "—"}) · cupos libres ${q.free} · plan ${lines.length}->${keep}`);
-process.stdout.write(String(q.free)); // el workflow lo captura para saber si hay cupo
+process.stdout.write(String(q.free)); // el workflow lo captura para presupuestar los clips

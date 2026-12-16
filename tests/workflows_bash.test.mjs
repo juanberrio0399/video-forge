@@ -36,22 +36,6 @@ function bloquesRun(texto) {
 
 const archivos = fs.readdirSync(DIR).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
 
-// En Windows `bash` no siempre esta en el PATH (spawnSync bash ENOENT), o el que aparece es el
-// de WSL. Git trae el suyo: se busca a partir de `git --exec-path` (<Git>/mingw64/libexec/git-core).
-function buscarBash() {
-  if (process.platform !== "win32") return "bash";
-  try {
-    const exec = execFileSync("git", ["--exec-path"], { encoding: "utf8", stdio: "pipe" }).trim();
-    const deGit = path.resolve(exec, "../../..", "bin", "bash.exe");
-    if (fs.existsSync(deGit)) return deGit;
-  } catch {
-    // sin git: queda el del PATH y, si tampoco esta, la prueba falla diciendolo.
-  }
-  return "bash";
-}
-
-const BASH = buscarBash();
-
 describe("el bash dentro de los workflows compila", () => {
   it("hay workflows que revisar", () => {
     expect(archivos.length).toBeGreaterThan(0);
@@ -68,7 +52,7 @@ describe("el bash dentro de los workflows compila", () => {
         // El script va por stdin: sin archivo temporal en disco (nada que otro
         // proceso pueda leer o suplantar en el directorio temporal compartido).
         try {
-          execFileSync(BASH, ["-n"], { input: limpio, stdio: "pipe" });
+          execFileSync("bash", ["-n"], { input: limpio, stdio: "pipe" });
         } catch (e) {
           const msg = String(e.stderr || e.message).split("\n")[0];
           fallos.push(`  linea ~${b.linea}: ${msg.replace(/^bash: /, "")}`);

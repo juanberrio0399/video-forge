@@ -1,4 +1,4 @@
-// clip_frame.mjs — helper de history_short y space_short: RECORTE 9:16 con SUJETO CENTRADO (smart crop).
+// clip_frame.mjs — helper compartido de los clippers: RECORTE 9:16 con SUJETO CENTRADO (smart crop).
 // En vez de recortar siempre al centro (que corta al sujeto si está a un lado), la IA nos dice la
 // posición horizontal del sujeto (sx, 0-1) y recortamos la ventana 9:16 centrada en ÉL. Calculamos
 // el offset en Node con las dimensiones reales (ffprobe) -> robusto, sin expresiones frágiles de ffmpeg.
