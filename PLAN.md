@@ -1,6 +1,6 @@
 # Plan — video-forge
 
-Actualizado: 2026-12-16 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
+Actualizado: 2026-12-11 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
 
 El cómo está en el [README](README.md) y en [`docs/`](docs/). Este archivo dice dónde está el proyecto y qué sigue.
 
@@ -72,7 +72,6 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-11-27 | **T-016, Oddly sin riesgos con YouTube.** Decidido el 27-nov y hecho el 29-nov. (1) Fuera la pista CC-BY de Kevin MacLeod: la cama de fondo la genera `ambient_bed.mjs` y entra al manifiesto con licencia `original`. Una música sin `music.json` queda `unknown` y la puerta la bloquea. (2) Las banderas de transformación se calculan (`lib/transformacion.mjs`) y los clips sueltos `clip_*` quedan bloqueados a propósito. (3) `trend_oddly` sale por `produce_oddly` con `un_hecho` y `tendencia_global`. (4) Tags por nicho (`lib/oddly_tags.mjs`), animales sin `#asmr`, y el canal se presenta como datos de animales (aplicar con `set_oddly_branding.yml`; la marca anterior queda en `channel.anterior.json`). (5) `produccion_24h` ya no cuenta como "sin video" las corridas en tope | T-016 |
 | 2026-12-12 | **Esquema común de experimentos (v1):** contrato JSON, validador y vectores de referencia para portar la lógica a Python sin compartir datos (`docs/ESQUEMA_EXPERIMENTOS.md`, T-024) | — |
 | 2026-12-12 | **Validar demanda antes de producir (apagado por defecto):** `demanda_check.mjs` consulta last30days aislado y sin claves y marca los ángulos sin verificar (`docs/DEMANDA.md`, T-066) | — |
-| 2026-12-16 | **Retirados los 6 flujos "Clipear short"** (Archive CC, NASA, dominio público, Pexels, Pixabay y Wikimedia): la puerta no deja pasar un clip suelto. Salen sus scripts, el paso de clips de la tanda diaria y la tarjeta "Clips graciosos" de la Mini App; `tests/flujos_retirados.test.mjs` avisa si vuelve una referencia (T-092) | — |
 
 ## Qué falta
 
@@ -99,7 +98,7 @@ Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #14
 - **La verdad está en R2.** `sync_cadence.yml` pisa la cadencia viva con el seed del repo: poner el seed al día **antes** de dispararlo.
 - **Un "success" no prueba nada.** Hay que leer el log. Ojo al buscar en logs de Actions: incluyen la definición de cada comando (parece que todo corrió) y `429` aparece dentro de las marcas de tiempo.
 - **Workflows deshabilitados desde la interfaz** no se arreglan editando el YAML: hay que habilitarlos (`gh workflow enable`).
-- **YAML válido no es bash válido.** `tests/workflows_bash.test.mjs` pasa cada `run:` por `bash -n`. En Windows usa el bash que trae Git: el del PATH puede faltar (`spawnSync bash ENOENT`).
+- **YAML válido no es bash válido.** `tests/workflows_bash.test.mjs` pasa cada `run:` por `bash -n`.
 - **`inventory_cache.json` no es fuente**: lo escribe el bot solo al abrir la app y 7 workflows lo borran a propósito.
 - **Los tests deben usar la forma real de los datos.** En `state.json`, `shorts` es un conteo, no una lista.
 - **Protección de `main`**: rama al día (`strict`) y conversaciones resueltas; CodeQL abre hilos que bloquean el merge.
