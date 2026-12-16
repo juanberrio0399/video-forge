@@ -31,7 +31,6 @@ jobs:
       YT_CLIENT_SECRET: ${{ secrets.YT2_CLIENT_SECRET }}
       YT_REFRESH_TOKEN: ${{ secrets.YT2_REFRESH_TOKEN }}
       BUFFER_HOURS: "30"   # buffer de publicación ~1 día: si la cola pasa esto, hoy no se produce (drena)
-      ARCHIVE_CLIPS: "off" # clips de Internet Archive apagados (auditoría BR-17: riesgo de derechos)
       LINEUP_MODE: "on"    # la producción narrada la hace el Cerebro en vivo (brain_live.yml) con anticipación
     steps:
       - uses: actions/checkout@v7
@@ -76,10 +75,8 @@ jobs:
           FREE=$(node pipeline/plan_capacity.mjs plan.txt "$OCC" "$BUFFER_HOURS" queue.json "$PERSLOT")
           npx --yes wrangler@4 r2 object put "$BUCKET/channel/auto2/queue.json" --file=queue.json --content-type application/json --remote || true
           KEEP=$(grep -c . plan.txt || true); KEEP=${KEEP:-0}
-          CLIPBUDGET=$(( FREE - KEEP )); [ "$CLIPBUDGET" -lt 0 ] && CLIPBUDGET=0; [ "$CLIPBUDGET" -gt 3 ] && CLIPBUDGET=3
-          echo "CLIPBUDGET=$CLIPBUDGET" >> "$GITHUB_ENV"
-          echo "Cupos libres en buffer=$FREE · narrados a producir=$KEEP · clips presupuestados=$CLIPBUDGET"
-          if [ ! -s plan.txt ] && [ "$CLIPBUDGET" -eq 0 ]; then
+          echo "Cupos libres en buffer=$FREE · narrados a producir=$KEEP"
+          if [ ! -s plan.txt ] && [ "$FREE" -le 0 ]; then
             AHEAD=$(node -e 'try{const q=require("./queue.json");process.stdout.write(q.scheduled_ahead+" agendados hasta "+String(q.last_publish_at||"").slice(0,16))}catch(e){process.stdout.write("llena")}')
             bash pipeline/notify_telegram.sh "🧠 Oddly Loop — la cola ya cubre ~${BUFFER_HOURS}h (${AHEAD}). Hoy NO produzco: dejo que drene para ver resultados y aprender a ~1 dia." || true
           fi
@@ -98,30 +95,4 @@ jobs:
           N=$(grep -c . plan.txt || true); SH=$(grep -c " short$" plan.txt || true); LO=$(grep -c " video$" plan.txt || true)
           if [ "${N:-0}" -gt 0 ]; then
             bash pipeline/notify_telegram.sh "🚀 Oddly Loop — blitz del día: lancé ${N} piezas (${SH} Shorts + ${LO} largo), topado a la capacidad del buffer (~${BUFFER_HOURS}h). Cada una a su mejor hora libre (tope 2/hora)." || true
-          fi
-      - name: Clips graciosos del día (Archive.org CC, rotación de fails) → AUTO-PROGRAMADOS
-        if: always()   # independiente del blitz de arriba: no lo saltes si aquel tropieza
-        run: |
-          # FRENO LEGAL (auditoría BR-17): la licencia que declara Internet Archive no prueba derechos; se
-          # colaron títulos de creadores de terceros. Apagado hasta tener lista de colecciones confiables.
-          # Reactivar: ARCHIVE_CLIPS=on en el env del job.
-          if [ "${ARCHIVE_CLIPS:-off}" != "on" ]; then echo "Clips de Archive CC APAGADOS (riesgo de derechos)."; exit 0; fi
-          # Rotación de temas de fails/graciosos por día del año. Auto-programados (publish=yes): pasan la
-          # PUERTA de compliance y se agendan solos a la mejor hora. Juan despublica cualquiera que no le guste.
-          TOPICS=("funny fails" "epic fail" "funny animals" "bloopers" "skate fails" "funny cats" "funny dogs" "gaming fails" "sports fails" "funny moments" "animal fails" "fail compilation")
-          DOY=$(date -u +%j); NT=${#TOPICS[@]}
-          T1="${TOPICS[$((10#$DOY % NT))]}"
-          T2="${TOPICS[$(((10#$DOY + 4) % NT))]}"
-          T3="${TOPICS[$(((10#$DOY + 8) % NT))]}"
-          # Presupuestados al cupo del buffer (CLIPBUDGET lo fijó el paso anterior; si no existe, 3).
-          SEL=("$T1" "$T2" "$T3"); SEL=("${SEL[@]:0:${CLIPBUDGET:-3}}")
-          if [ "${#SEL[@]}" -eq 0 ]; then
-            echo "Sin cupo de buffer para clips hoy — la cola drena."
-          else
-            for T in "${SEL[@]}"; do
-              echo "▶ Clip gracioso (Archive CC): $T"
-              gh workflow run clip_archive_cc.yml -f topic="$T" -f niche="graciosos" -f publish=yes -R "$GITHUB_REPOSITORY" || echo "no pude disparar $T"
-              sleep 60
-            done
-            bash pipeline/notify_telegram.sh "😹 Oddly Loop — ${#SEL[@]} clip(s) gracioso(s) del día (Archive CC) → AUTO-PROGRAMADOS (se publican solos; despublica los que no te gusten)." || true
           fi

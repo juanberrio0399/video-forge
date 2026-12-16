@@ -89,7 +89,7 @@ You'll need the secrets listed in [docs/OPERACION.md](docs/OPERACION.md#secretos
 |---|---|
 | `pipeline/*.mjs`, `*.py` | ~130 factory scripts: script, voice, assembly, YouTube, reports, brain, radar. Each one opens with a comment on what it does and when it runs. |
 | `pipeline/lib/` | **Pure** logic (no network, no disk): niche ranking, scoring, ledger, lineup, YPP math, alerts. That's what the tests cover. |
-| `.github/workflows/` | 84 workflows, one per step; they chain through `workflow_dispatch` using the PAT. |
+| `.github/workflows/` | 79 workflows, one per step; they chain through `workflow_dispatch` using the PAT. |
 | `bot/` | Cloudflare Worker: `/api/*`, the Telegram Mini App (`/os`, `/cerebro`) and the 30-minute cron that makes up for skipped GitHub crons. |
 | `radar-bot/` | Separate Worker: Radar's Mini App (run → review → merge PRs). |
 | `shared/` | UI pieces shared by the bots (shell, tokens, the unified "today" view). |

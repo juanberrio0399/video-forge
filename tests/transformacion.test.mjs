@@ -35,7 +35,7 @@ describe("banderas", () => {
     expect(pasa(tr)).toBe(false);
   });
 
-  it("clip suelto recortado (lo que hacen los clip_*_short) -> NO pasa", () => {
+  it("clip suelto recortado (un solo clip, sin voz ni guion) -> NO pasa", () => {
     const tr = banderas({ voz: false, clips: 1, guion: false, camaSonido: false });
     expect(tr).toEqual({ narration: false, editing: false, original_script: false, sound_design: false });
     expect(pasa(tr)).toBe(false);
@@ -61,20 +61,8 @@ describe("hayGuion", () => {
 });
 
 describe("nadie declara banderas a mano", () => {
-  const clippers = fs.readdirSync(path.join(RAIZ, "pipeline")).filter((f) => /^clip_.*_short\.mjs$/.test(f));
-  it("hay 6 clippers de Oddly", () => {
-    expect(clippers.length).toBeGreaterThanOrEqual(6);
-  });
-  for (const f of clippers) {
-    it(`${f} usa banderas() y no fija original_script/sound_design`, () => {
-      const src = fs.readFileSync(path.join(RAIZ, "pipeline", f), "utf8");
-      expect(src).not.toMatch(/original_script:\s*true/);
-      expect(src).not.toMatch(/sound_design:\s*true/);
-      expect(src).toMatch(/banderas\(\{ voz: 0, clips: 1, guion: false, camaSonido: false \}\)/);
-    });
-  }
   // Estos scripts hacen red al cargarse y ningun test los importa: al menos que compilen.
-  for (const f of [...clippers, "build_compilation.mjs", "ambient_bed.mjs", "produccion_oddly.mjs"]) {
+  for (const f of ["build_compilation.mjs", "ambient_bed.mjs", "produccion_oddly.mjs"]) {
     it(`${f} compila (node --check)`, () => {
       expect(() => execFileSync(process.execPath, ["--check", path.join(RAIZ, "pipeline", f)], { stdio: "pipe" })).not.toThrow();
     }, 20_000);
