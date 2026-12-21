@@ -6,7 +6,7 @@
 // Uso: node pipeline/tts_gemini_directed.mjs <voicemap.json> <out.wav> <chunkIndex> <numChunks>
 // Env: GEMINI_API_KEY, VOICE (default Charon).
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg } from "../shared/ffmpeg.mjs";
 
 const [mapPath, outWav, ciArg = "0", ncArg = "1"] = process.argv.slice(2);
 const KEY = process.env.GEMINI_API_KEY;
@@ -21,7 +21,7 @@ const chunk = beats.slice(offset, offset + size);
 console.log(`CHUNK ${ci + 1}/${nc}: ${chunk.length} beats (offset ${offset}), voz ${VOICE}`);
 if (!chunk.length) {
   fs.writeFileSync("chunk.pcm", Buffer.alloc(Math.round(0.05 * SR) * 2));
-  execSync(`ffmpeg -y -f s16le -ar ${SR} -ac 1 -i chunk.pcm "${outWav}"`, { stdio: "ignore" });
+  ffmpeg(["-f", "s16le", "-ar", String(SR), "-ac", "1", "-i", "chunk.pcm", outWav], { stdio: "ignore" });
   fs.writeFileSync(outWav + ".timing.json", JSON.stringify({ sr: SR, beats: [] }));
   process.exit(0);
 }
@@ -64,6 +64,6 @@ for (let i = 0; i < chunk.length; i++) {
   await new Promise((s) => setTimeout(s, 700)); // respira el rate limit gratis
 }
 fs.writeFileSync("chunk.pcm", Buffer.concat(parts));
-execSync(`ffmpeg -y -f s16le -ar ${SR} -ac 1 -i chunk.pcm "${outWav}"`, { stdio: "ignore" });
+ffmpeg(["-f", "s16le", "-ar", String(SR), "-ac", "1", "-i", "chunk.pcm", outWav], { stdio: "ignore" });
 fs.writeFileSync(outWav + ".timing.json", JSON.stringify({ sr: SR, beats: timings }));
 console.log(`OK chunk ${ci}: ${timings.length} beats -> ${outWav}`);

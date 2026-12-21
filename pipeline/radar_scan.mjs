@@ -5,7 +5,7 @@
 // Uso: node pipeline/radar_scan.mjs            (usa RADAR_REPO del entorno)
 // Env: GEMINI_API_KEY(,2), GH_TOKEN (para `gh`), RADAR_REPO=owner/repo (repo objetivo, ya clonado en cwd).
 import fs from "node:fs";
-import { execSync, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { esDuplicado, ubicacionValida, necesitaVerificacion, veredicto, promptVerificacion } from "./lib/radar_filtro.mjs";
 import { dependencias, consultas, bloqueFuentes } from "./lib/radar_respaldo.mjs";
 import { genText } from "./llm.mjs";
@@ -22,12 +22,13 @@ if (!REPO) { console.error("Falta RADAR_REPO (owner/repo)."); process.exit(2); }
 if (!KEYS.length) { console.error("Falta GEMINI_API_KEY."); process.exit(2); }
 
 const tf = (u, o = {}, ms = 120000) => fetch(u, { ...o, signal: AbortSignal.timeout(ms) });
-const sh = (c) => execSync(c, { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).toString();
-const shq = (c) => { try { return sh(c); } catch { return ""; } };
+// Sin shell: el programa y sus argumentos van por separado (REPO viene del entorno).
+const sh = (bin, args) => execFileSync(bin, args, { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).toString();
+const shq = (bin, args) => { try { return sh(bin, args); } catch { return ""; } };
 const read = (p, max = 8000) => { try { const c = fs.readFileSync(p, "utf8"); return c.length > max ? c.slice(0, max) + "\n…(recortado)" : c; } catch { return ""; } };
 
 // 1) Contexto del repo (README + manifiestos + commits recientes + árbol + issues abiertos).
-const tracked = shq("git ls-files").split("\n").filter(Boolean);
+const tracked = shq("git", ["ls-files"]).split("\n").filter(Boolean);
 const has = (p) => tracked.includes(p);
 const readme = ["README.md", "readme.md", "README.MD", "Readme.md"].map((p) => read(p)).find(Boolean) || "(sin README)";
 const MANIFESTS = ["package.json", "wrangler.toml", "requirements.txt", "pyproject.toml", "Cargo.toml", "go.mod", "pom.xml", "composer.json"];
@@ -35,16 +36,16 @@ const MANIFESTS = ["package.json", "wrangler.toml", "requirements.txt", "pyproje
 const REQS = tracked.filter((p) => /(^|\/)requirements[^/]*\.txt$/.test(p) && p !== "requirements.txt");
 const manifests = [...MANIFESTS, ...REQS, ...tracked.filter((p) => /\.project\.json$/.test(p))]
   .filter(has).map((p) => `### ${p}\n${read(p, 3000)}`).join("\n\n") || "(sin manifiestos detectados)";
-const commits = shq("git log --oneline -20 --no-decorate") || "(sin historial)";
+const commits = shq("git", ["log", "--oneline", "-20", "--no-decorate"]) || "(sin historial)";
 // Se cuentan TODOS los archivos por extension (antes un Set dejaba cada extension en 1).
 const langs = tracked.map((p) => (p.match(/\.([a-zA-Z0-9]+)$/) || [])[1]).filter(Boolean)
   .reduce((m, e) => (m[e] = (m[e] || 0) + 1, m), {});
 const topLangs = Object.entries(langs).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([e, n]) => `.${e}(${n})`).join(" ");
 
-const existing = JSON.parse(shq(`gh issue list -R ${REPO} --state open --limit 200 --json number,title,labels`) || "[]");
+const existing = JSON.parse(shq("gh", ["issue", "list", "-R", REPO, "--state", "open", "--limit", "200", "--json", "number,title,labels"]) || "[]");
 const existingTitles = existing.map((i) => i.title);
 // Los CERRADOS tambien cuentan: lo que se cerro por falso o ya hecho no debe volver a proponerse.
-const closed = JSON.parse(shq(`gh issue list -R ${REPO} --state closed --limit 200 --json number,title,labels`) || "[]");
+const closed = JSON.parse(shq("gh", ["issue", "list", "-R", REPO, "--state", "closed", "--limit", "200", "--json", "number,title,labels"]) || "[]");
 const closedTitles = cerradosQueCuentan(closed);     // los que vencieron solos pueden volver si siguen siendo relevantes
 // No acumular: maximo MAX_SEMANA por corrida y nunca mas de TECHO ideas `radar` abiertas en el repo.
 const abiertasRadar = existing.filter((i) => (i.labels || []).some((l) => l.name === "radar")).length;
@@ -205,7 +206,7 @@ const findings = await ask();
 if (!Array.isArray(findings) || !findings.length) { console.error("Ni Gemini ni el plan B (Tavily + cadena gratis) devolvieron hallazgos usables."); process.exit(3); }
 
 // 4) Asegurar la etiqueta `radar`.
-shq(`gh label create radar --color BFD4F2 --description "Radar de proyecto (autom.)" -R ${REPO}`);
+shq("gh", ["label", "create", "radar", "--color", "BFD4F2", "--description", "Radar de proyecto (autom.)", "-R", REPO]);
 
 // 5) Crear los issues nuevos (anti-duplicados).
 const okType = new Set(["Oportunidad/Novedad", "Mejora", "Error/Bug", "Seguridad", "Dependencia", "Deprecation", "Marca", "Autoría", "Crecimiento", "Predicción/Tendencia"]);

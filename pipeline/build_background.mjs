@@ -7,7 +7,7 @@
 // Env: PEXELS_API_KEY (opcional; sin ella, todo con imagenes IA animadas).
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { ffmpeg, armarEntradas } from "../shared/ffmpeg.mjs";
 import { TEXT_MODELS } from "./_models.mjs";
 
 const [timingPath, outDir = "bg", maxSecondsArg] = process.argv.slice(2);
@@ -55,7 +55,7 @@ const TRANS = ["fade", "dissolve", "smoothleft", "smoothup", "wiperight", "circl
 // bg.mp4 lo lee HyperFrames como <video> y avanza los frames en orden al renderizar. Un GOP
 // ligero (keyframe cada ~1s) da buen seek SIN inflar el archivo ni frenar la decodificacion
 // secuencial. (All-intra -g 1 se probo: archivos enormes -> mas R2 y render mas lento; descartado.)
-const SEEK_SAFE = "-g 30 -keyint_min 30";
+const SEEK_SAFE = ["-g", "30", "-keyint_min", "30"];
 
 // Tema de cada plano segun lo que dice la voz (footage y prompt IA).
 function theme(text) {
@@ -316,8 +316,8 @@ async function makeSeg(i, s, th, kind) {
       const ok = await dlCapped(got.link, raw, cap, 150000);
       if (ok) {
         // seek>0 (Archive) entra al contenido y, junto con -t dur, corta un tramo corto (no procesa todo).
-        const seekArg = got.seek ? `-ss ${got.seek}` : "";
-        execSync(`ffmpeg -y -stream_loop -1 ${seekArg} -i "${raw}" -t ${dur} -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,${VF}" -an -r 30 -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore", timeout: 200000 });
+        const seekArg = got.seek ? ["-ss", String(got.seek)] : [];
+        ffmpeg(["-stream_loop", "-1", ...seekArg, "-i", raw, "-t", String(dur), "-vf", `scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,${VF}`, "-an", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore", timeout: 200000 });
         fs.rmSync(raw, { force: true });
         return { out, dur, src: got.src, licKey: got.licKey || "", attribution: got.attribution || "", meta: got };
       }
@@ -335,7 +335,7 @@ async function makeSeg(i, s, th, kind) {
   const z = zin ? "if(lte(zoom,1.1),1.1,min(zoom+0.0010,1.32))" : "if(lte(zoom,1.1),1.32,max(1.1,zoom-0.0010))";
   const px = `iw/2-(iw/zoom/2)+(on/${frames}-0.5)*${dir * 140}`;
   const py = `ih/2-(ih/zoom/2)+(on/${frames}-0.5)*${dir * 70}`;
-  execSync(`ffmpeg -y -loop 1 -i "${img}" -t ${dur} -vf "scale=2600:1463,zoompan=z='${z}':x='${px}':y='${py}':d=${frames}:s=1920x1080:fps=30,${VF}" -r 30 -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore" });
+  ffmpeg(["-loop", "1", "-i", img, "-t", String(dur), "-vf", `scale=2600:1463,zoompan=z='${z}':x='${px}':y='${py}':d=${frames}:s=1920x1080:fps=30,${VF}`, "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore" });
   return { out, dur, src: "ai" };
 }
 
@@ -386,10 +386,10 @@ if (!parts.length) { console.log("Sin planos -> sin fondo."); fs.writeFileSync(`
 
 const bg = `${outDir}/bg.mp4`;
 if (parts.length === 1) {
-  execSync(`ffmpeg -y -i "${parts[0]}" -t ${total.toFixed(2)} -r 30 -c:v libx264 -preset veryfast ${SEEK_SAFE} -pix_fmt yuv420p "${bg}"`, { stdio: "inherit" });
+  ffmpeg(["-i", parts[0], "-t", total.toFixed(2), "-r", "30", "-c:v", "libx264", "-preset", "veryfast", ...SEEK_SAFE, "-pix_fmt", "yuv420p", bg], { stdio: "inherit" });
 } else {
   // Cadena de xfade: cada plano se funde con el siguiente con una transicion pro.
-  const inputs = parts.map((p) => `-i "${p}"`).join(" ");
+  const inputs = armarEntradas(parts);
   let filter = "";
   let acc = "[0:v]";
   let accLen = durs[0];
@@ -402,7 +402,7 @@ if (parts.length === 1) {
     accLen = +(accLen + durs[i] - TD).toFixed(3);
   }
   filter = filter.replace(/;$/, "");
-  execSync(`ffmpeg -y ${inputs} -filter_complex "${filter}" -map "${acc}" -t ${total.toFixed(2)} -r 30 -c:v libx264 -preset veryfast ${SEEK_SAFE} -pix_fmt yuv420p "${bg}"`, { stdio: "inherit" });
+  ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-t", total.toFixed(2), "-r", "30", "-c:v", "libx264", "-preset", "veryfast", ...SEEK_SAFE, "-pix_fmt", "yuv420p", bg], { stdio: "inherit" });
 }
 
 fs.writeFileSync(`${outDir}/bg.json`, JSON.stringify([{ start: 0, dur: +total.toFixed(2), file: bg }], null, 2));

@@ -33,3 +33,6 @@ clipper/assets/*.mp3
 !clipper/.env.example
 .claude
 CLAUDE.md
+
+# Demanda (T-066): salidas crudas de la herramienta externa, nunca al repo
+state/demanda/*.raw.json

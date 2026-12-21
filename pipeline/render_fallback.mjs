@@ -3,7 +3,7 @@
 // timing.json + la voz. Video simple pero COMPLETO (nunca deja la fase sin salida).
 // Uso: node pipeline/render_fallback.mjs <timing.json> <voiceover.mp3> <bgDir> <out.mp4>
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg } from "../shared/ffmpeg.mjs";
 
 const [timingPath, voiceover, bgDir, out] = process.argv.slice(2);
 const timing = JSON.parse(fs.readFileSync(timingPath, "utf8"));
@@ -15,9 +15,9 @@ const W = 1920, H = 1080;
 const segs = fs.existsSync(bgDir) ? fs.readdirSync(bgDir).filter((f) => /\.(mp4|mov|webm)$/i.test(f)).sort().map((f) => `${bgDir}/${f}`) : [];
 if (segs.length) {
   fs.writeFileSync("bgconcat.txt", segs.map((s) => `file '${process.cwd()}/${s}'`).join("\n") + "\n");
-  execSync(`ffmpeg -y -stream_loop -1 -f concat -safe 0 -i bgconcat.txt -t ${total} -vf "scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},eq=brightness=-0.06:saturation=1.05" -an -r 30 bgfull.mp4`, { stdio: "inherit" });
+  ffmpeg(["-stream_loop", "-1", "-f", "concat", "-safe", "0", "-i", "bgconcat.txt", "-t", String(total), "-vf", `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},eq=brightness=-0.06:saturation=1.05`, "-an", "-r", "30", "bgfull.mp4"], { stdio: "inherit" });
 } else {
-  execSync(`ffmpeg -y -f lavfi -i color=c=0x0a0e18:s=${W}x${H}:d=${total}:r=30 bgfull.mp4`, { stdio: "inherit" });
+  ffmpeg(["-f", "lavfi", "-i", `color=c=0x0a0e18:s=${W}x${H}:d=${total}:r=30`, "bgfull.mp4"], { stdio: "inherit" });
 }
 
 // 2) Subtítulos .ass desde los beats (grandes, centrados, con borde).
@@ -44,5 +44,5 @@ ${events.join("\n")}
 fs.writeFileSync("caps.ass", ass);
 
 // 3) Quemar subtítulos + mux voz -> video final de la fase.
-execSync(`ffmpeg -y -i bgfull.mp4 -i "${voiceover}" -vf "subtitles=caps.ass" -map 0:v -map 1:a -c:v libx264 -preset medium -crf 22 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest "${out}"`, { stdio: "inherit" });
+ffmpeg(["-i", "bgfull.mp4", "-i", voiceover, "-vf", "subtitles=caps.ass", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", out], { stdio: "inherit" });
 console.log("Fallback render listo:", out);

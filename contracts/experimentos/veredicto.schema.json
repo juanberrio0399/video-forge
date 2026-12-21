@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/experimentos/veredicto.schema.json",
+  "title": "Veredicto",
+  "description": "Decisión de una cohorte: RUNNING (falta muestra), INCONCLUSIVE o WINNER:<variante>.",
+  "type": "object",
+  "required": ["schema_version", "channel", "id", "verdict", "leader", "lift", "confidence", "reason", "decided_at"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1"] },
+    "channel": { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9_-]+$" },
+    "id": { "type": "string" },
+    "verdict": { "type": "string", "pattern": "^(RUNNING|INCONCLUSIVE|WINNER:.+)$" },
+    "leader": { "type": ["string", "null"] },
+    "lift": { "type": ["number", "null"] },
+    "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "reason": { "type": "string" },
+    "decided_at": { "type": "string" }
+  }
+}
