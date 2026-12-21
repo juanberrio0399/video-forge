@@ -5,7 +5,7 @@
 //
 // Uso: node pipeline/review_video.mjs <video.mp4> ["titulo"] [outFile=review.txt]
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto } from "../shared/ffmpeg.mjs";
 import { TEXT_MODELS } from "./_models.mjs";
 
 const [video, title = "video del canal de datos", outFile = "review.txt", jsonOut = "review.json", voicemap = ""] = process.argv.slice(2);
@@ -28,13 +28,13 @@ const hookBlock = openingText
 
 // Duracion para muestrear fotogramas repartidos.
 let dur = 45;
-try { dur = parseFloat(execSync(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${video}"`).toString().trim()) || 45; } catch {}
+try { dur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video]).trim()) || 45; } catch {}
 fs.mkdirSync("_rev_frames", { recursive: true });
 const imgs = [];
 [0.05, 0.16, 0.29, 0.42, 0.55, 0.68, 0.82, 0.94].forEach((f, i) => {
   const t = (f * dur).toFixed(1);
   const p = `_rev_frames/r${i}.jpg`;
-  try { execSync(`ffmpeg -y -ss ${t} -i "${video}" -frames:v 1 -vf scale=720:-1 -q:v 5 "${p}"`, { stdio: "ignore" }); imgs.push(p); } catch {}
+  try { ffmpeg(["-ss", t, "-i", video, "-frames:v", "1", "-vf", "scale=720:-1", "-q:v", "5", p], { stdio: "ignore" }); imgs.push(p); } catch {}
 });
 if (!imgs.length) { console.log("No pude extraer fotogramas."); process.exit(0); }
 

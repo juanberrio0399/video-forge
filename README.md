@@ -92,9 +92,9 @@ You'll need the secrets listed in [docs/OPERACION.md](docs/OPERACION.md#secretos
 | `.github/workflows/` | 84 workflows, one per step; they chain through `workflow_dispatch` using the PAT. |
 | `bot/` | Cloudflare Worker: `/api/*`, the Telegram Mini App (`/os`, `/cerebro`) and the 30-minute cron that makes up for skipped GitHub crons. |
 | `radar-bot/` | Separate Worker: Radar's Mini App (run → review → merge PRs). |
-| `shared/` | UI pieces shared by the bots (shell, tokens, the unified "today" view). |
+| `shared/` | UI pieces shared by the bots (shell, tokens, the unified "today" view), and `ffmpeg.mjs`, the helper `pipeline/` uses to call ffmpeg/ffprobe without a shell. |
 | `channel/`, `channel/auto2/` | Seeds for The Data Lens and Oddly Loop (cadence, source allowlist, niches, branding). Live state lives in R2. |
-| `tests/` | vitest suites over `pipeline/lib/`, the OS contract and the workflows' bash. |
+| `tests/` | vitest suites over `pipeline/lib/`, the OS contract and the workflows' bash, plus the `sin_shell.test.mjs` guard that fails if shell-built ffmpeg commands come back. |
 | `clipper/` | Local (not cloud) clipper for CC-BY videos. **Off since 2026-10-24**: its license filter let third-party footage through. |
 | `skills/` | Craft notes per area (script, voice, SEO, Shorts, monetization) that feed the prompts. |
 | `projects/`, `index.html`, `meta.json`, `hyperframes.json` | HyperFrames composition for the main channel (HTML → MP4). |

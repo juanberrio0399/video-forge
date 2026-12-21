@@ -8,7 +8,8 @@
 //   format: "16:9" (default) o "9:16". Env: PEXELS_API_KEY, PIXABAY_API_KEY. music.mp3 opcional.
 import fs from "node:fs";
 import path from "node:path";
-import { execSync, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto, hasAudio, armarEntradas } from "../shared/ffmpeg.mjs";
 import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
 
@@ -58,7 +59,6 @@ const SHORT = nicheCfg.short || { clip_sec: 6 };
 const SHORT_CAP = 178; // tope duro de YouTube Shorts (<3 min); no lo pasamos
 // Duración de cada clip: la narración (timing) si existe; si no (ASMR puro), el clip_sec del nicho.
 const durOf = (i) => { const b = (timing.beats || []).find((x) => x.index === i) || (timing.beats || [])[i]; const base = (b && b.dur ? +b.dur : (isShort ? (SHORT.clip_sec || 6) : 3.5)); return Math.max(profile.minClip, base); };
-function hasAudio(p) { try { return execSync(`ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "${p}"`).toString().trim().length > 0; } catch { return false; } }
 
 // ¿Hay voz? (ASMR PURO no lleva narración -> voice.wav no existe). Define si la pieza es
 // narrada o de puro sonido.
@@ -83,12 +83,12 @@ async function dl(url, dest) {
   if (buf.length < 10000) throw new Error(`descarga ${buf.length}b (muy chica, no es video)`);
   fs.writeFileSync(dest, buf);
   // validar que sea un video real (evita correr ffmpeg sobre HTML/basura de una fuente rota)
-  try { execSync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "${dest}"`, { stdio: ["ignore", "pipe", "ignore"] }); }
+  try { ffprobeTexto(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", dest], { stdio: ["ignore", "pipe", "ignore"] }); }
   catch { throw new Error("la fuente no devolvió un video válido"); }
 }
 // ffmpeg capturando el stderr real (para ver el MOTIVO si falla, no un genérico "Command failed").
-function ff(cmd) {
-  try { execSync(cmd, { stdio: ["ignore", "ignore", "pipe"] }); }
+function ff(args) {
+  try { ffmpeg(args, { stdio: ["ignore", "ignore", "pipe"] }); }
   catch (e) { const err = (e.stderr ? e.stderr.toString() : "").trim().split("\n").filter(Boolean).slice(-3).join(" | "); throw new Error("ffmpeg: " + (err || (e.message || "").split("\n")[0])); }
 }
 
@@ -205,11 +205,11 @@ async function buildAsmrRelaxMix(totalDur) {
   // pega de fondo, suave. Hasta 3 acentos. dynaudnorm realza; el loudnorm final sube todo al nivel.
   const accVol = [0.9, 0.65, 0.5];
   const useAcc = accents.slice(0, 3);
-  const ins = [`-stream_loop -1 -i "${bedFile}"`];
+  const ins = ["-stream_loop", "-1", "-i", bedFile];
   let fc = `[0:a]dynaudnorm=f=250:g=5,volume=0.3[bed];`; const mix = ["[bed]"]; let idx = 1;
-  for (const af of useAcc) { ins.push(`-stream_loop -1 -i "${af}"`); fc += `[${idx}:a]dynaudnorm=f=200:g=7,volume=${accVol[idx - 1] || 0.45}[a${idx}];`; mix.push(`[a${idx}]`); idx++; }
+  for (const af of useAcc) { ins.push("-stream_loop", "-1", "-i", af); fc += `[${idx}:a]dynaudnorm=f=200:g=7,volume=${accVol[idx - 1] || 0.45}[a${idx}];`; mix.push(`[a${idx}]`); idx++; }
   fc += `${mix.join("")}amix=inputs=${mix.length}:duration=first:dropout_transition=0:normalize=0,dynaudnorm=f=200:g=6[mx]`;
-  execSync(`ffmpeg -y ${ins.join(" ")} -filter_complex "${fc}" -map "[mx]" -t ${totalDur} -c:a aac -b:a 160k "${out}"`, { stdio: "ignore" });
+  ffmpeg([...ins, "-filter_complex", fc, "-map", "[mx]", "-t", String(totalDur), "-c:a", "aac", "-b:a", "160k", out], { stdio: "ignore" });
   console.log(`  🎧 Mezcla ASMR pro "${pal.name}": cama=${pal.bed} + ${accents.length} acento(s), ${Math.round(totalDur)}s.`);
   return out;
 }
@@ -226,18 +226,18 @@ async function buildNarrationSound(totalDur, durs) {
   if (!bed && !stg.length) return null;
   const out = `${work}/narr_sound.m4a`;
   // Base silenciosa del largo del video (para que amix dure todo el video).
-  const ins = [`-f lavfi -t ${totalDur} -i anullsrc=r=44100:cl=stereo`];
+  const ins = ["-f", "lavfi", "-t", String(totalDur), "-i", "anullsrc=r=44100:cl=stereo"];
   let fc = ""; const mix = ["[0:a]"]; let idx = 1;
-  if (bed) { ins.push(`-stream_loop -1 -i "${bed}"`); fc += `[${idx}:a]dynaudnorm=f=250:g=4,volume=0.16[bed];`; mix.push("[bed]"); idx++; }
+  if (bed) { ins.push("-stream_loop", "-1", "-i", bed); fc += `[${idx}:a]dynaudnorm=f=250:g=4,volume=0.16[bed];`; mix.push("[bed]"); idx++; }
   // Stingers en el primer beat y ~cada 3 beats (reveal), hasta 16.
   if (stg.length && durs.length) {
     let acc = 0; const times = [];
     for (let i = 0; i < durs.length; i++) { if (i === 0 || i % 3 === 0) times.push(acc); acc += durs[i] - TD; }
-    times.slice(0, 16).forEach((t, k) => { ins.push(`-i "${stg[k % stg.length]}"`); const ms = Math.max(0, Math.round(t * 1000)); fc += `[${idx}:a]adelay=${ms}|${ms},volume=0.33[st${idx}];`; mix.push(`[st${idx}]`); idx++; });
+    times.slice(0, 16).forEach((t, k) => { ins.push("-i", stg[k % stg.length]); const ms = Math.max(0, Math.round(t * 1000)); fc += `[${idx}:a]adelay=${ms}|${ms},volume=0.33[st${idx}];`; mix.push(`[st${idx}]`); idx++; });
   }
   if (mix.length <= 1 && !bed) return null;
   fc += `${mix.join("")}amix=inputs=${mix.length}:duration=first:dropout_transition=0:normalize=0[mx]`;
-  execSync(`ffmpeg -y ${ins.join(" ")} -filter_complex "${fc}" -map "[mx]" -t ${totalDur} -c:a aac -b:a 160k "${out}"`, { stdio: "ignore" });
+  ffmpeg([...ins, "-filter_complex", fc, "-map", "[mx]", "-t", String(totalDur), "-c:a", "aac", "-b:a", "160k", out], { stdio: "ignore" });
   console.log(`  🎬 Sonido de "${niche}": cama ${bed ? "sí" : "no"} + ${stg.length} stinger(s) en beats.`);
   return out;
 }
@@ -282,12 +282,12 @@ async function makeClip(i) {
     // Nichos de SONIDO (ASMR/relax): conservamos el audio original del clip. Si el clip no
     // trae audio, le ponemos silencio para que todos los clips tengan pista (join uniforme).
     if (hasAudio(raw)) {
-      ff(`ffmpeg -y -stream_loop -1 -i "${raw}" -t ${dur} -vf "${vf}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -ar 44100 -ac 2 "${out}"`);
+      ff(["-stream_loop", "-1", "-i", raw, "-t", String(dur), "-vf", vf, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", out]);
     } else {
-      ff(`ffmpeg -y -stream_loop -1 -i "${raw}" -f lavfi -i anullsrc=r=44100:cl=stereo -t ${dur} -vf "${vf}" -map 0:v -map 1:a -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac "${out}"`);
+      ff(["-stream_loop", "-1", "-i", raw, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", String(dur), "-vf", vf, "-map", "0:v", "-map", "1:a", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", out]);
     }
   } else {
-    ff(`ffmpeg -y -stream_loop -1 -i "${raw}" -t ${dur} -vf "${vf}" -an -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`);
+    ff(["-stream_loop", "-1", "-i", raw, "-t", String(dur), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out]);
   }
   fs.rmSync(raw, { force: true });
   manifest.clips.push({ clip_id: `clip${i}`, source: got.source, license: got.license, url: got.url, query: q });
@@ -314,9 +314,9 @@ if (!parts.length) {
 // Unir con transiciones (xfade).
 const silent = `${work}/silent.mp4`;
 if (parts.length === 1) {
-  execSync(`ffmpeg -y -i "${parts[0]}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${silent}"`, { stdio: "inherit" });
+  ffmpeg(["-i", parts[0], "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
 } else {
-  const inputs = parts.map((p) => `-i "${p}"`).join(" ");
+  const inputs = armarEntradas(parts);
   let filter = "", acc = "[0:v]", accLen = durs[0];
   for (let i = 1; i < parts.length; i++) {
     const offset = +(accLen - TD).toFixed(3), tr = TRANS[(i - 1) % TRANS.length];
@@ -324,7 +324,7 @@ if (parts.length === 1) {
     acc = `[v${i}]`; accLen = +(accLen + durs[i] - TD).toFixed(3);
   }
   filter = filter.replace(/;$/, "");
-  execSync(`ffmpeg -y ${inputs} -filter_complex "${filter}" -map "${acc}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${silent}"`, { stdio: "inherit" });
+  ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
 }
 
 // Ambiente = audio ORIGINAL de los clips (solo nichos de sonido: ASMR/relax). Lo unimos
@@ -347,16 +347,16 @@ if (profile.keepAudio) {
       const segs = [];
       for (let i = 0; i < parts.length; i++) {
         const seg = `${work}/seg${i}.m4a`;
-        execSync(`ffmpeg -y -i "${parts[i]}" -t ${durs[i]} -vn -af "${NORM}" -ac 2 -ar 44100 -c:a aac -b:a 160k "${seg}"`, { stdio: "ignore" });
+        ffmpeg(["-i", parts[i], "-t", String(durs[i]), "-vn", "-af", NORM, "-ac", "2", "-ar", "44100", "-c:a", "aac", "-b:a", "160k", seg], { stdio: "ignore" });
         segs.push(seg);
       }
       if (segs.length === 1) { fs.copyFileSync(segs[0], ambient); }
       else {
-        const inputs = segs.map((p) => `-i "${p}"`).join(" ");
+        const inputs = armarEntradas(segs);
         let f = "", acc = "[0:a]";
         for (let i = 1; i < segs.length; i++) { f += `${acc}[${i}:a]acrossfade=d=${TD}[a${i}];`; acc = `[a${i}]`; }
         f = f.replace(/;$/, "");
-        execSync(`ffmpeg -y ${inputs} -filter_complex "${f}" -map "${acc}" -c:a aac -b:a 160k "${ambient}"`, { stdio: "ignore" });
+        ffmpeg([...inputs, "-filter_complex", f, "-map", acc, "-c:a", "aac", "-b:a", "160k", ambient], { stdio: "ignore" });
       }
       console.log("  (sin key Freesound) uso el audio original de los clips, realzado.");
     } catch (e) { console.log("  (aviso) ambiente falló: " + e.message); ambient = null; }
@@ -370,19 +370,19 @@ if (profile.keepAudio) {
 
 // Mezcla: voz (si hay) + música (si hay) + ambiente (si el nicho lo pide). normalize=0
 // respeta los volúmenes por nicho (en ASMR el ambiente/sonido manda; en ASMR PURO no hay voz).
-const ins = [`-i "${silent}"`]; const mix = []; let fc = ""; let idx = 1;
-if (hasVoice) { ins.push(`-i "${voicePath}"`); fc += `[${idx}:a]volume=${profile.voice}[vo];`; mix.push("[vo]"); idx++; }
-if (usaMusica) { ins.push(`-stream_loop -1 -i music.mp3`); fc += `[${idx}:a]volume=${profile.music}[mu];`; mix.push("[mu]"); idx++; }
-if (ambient) { ins.push(`-i "${ambient}"`); fc += `[${idx}:a]volume=${profile.amb}[am];`; mix.push("[am]"); idx++; }
+const ins = ["-i", silent]; const mix = []; let fc = ""; let idx = 1;
+if (hasVoice) { ins.push("-i", voicePath); fc += `[${idx}:a]volume=${profile.voice}[vo];`; mix.push("[vo]"); idx++; }
+if (usaMusica) { ins.push("-stream_loop", "-1", "-i", "music.mp3"); fc += `[${idx}:a]volume=${profile.music}[mu];`; mix.push("[mu]"); idx++; }
+if (ambient) { ins.push("-i", ambient); fc += `[${idx}:a]volume=${profile.amb}[am];`; mix.push("[am]"); idx++; }
 const LN = "loudnorm=I=-14:TP=-1.5:LRA=11"; // loudness estándar de YouTube: ni bajo ni saturado
 if (!mix.length) {
-  execSync(`ffmpeg -y ${ins.join(" ")} -map 0:v -an -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p "${outPath}"`, { stdio: "inherit" });
+  ffmpeg([...ins, "-map", "0:v", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", outPath], { stdio: "inherit" });
 } else if (mix.length === 1) {
   const single = fc + `${mix[0]}${LN}[aout]`;
-  execSync(`ffmpeg -y ${ins.join(" ")} -filter_complex "${single}" -map 0:v -map "[aout]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "${outPath}"`, { stdio: "inherit" });
+  ffmpeg([...ins, "-filter_complex", single, "-map", "0:v", "-map", "[aout]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", outPath], { stdio: "inherit" });
 } else {
   fc += `${mix.join("")}amix=inputs=${mix.length}:duration=first:dropout_transition=0:normalize=0,${LN}[aout]`;
-  execSync(`ffmpeg -y ${ins.join(" ")} -filter_complex "${fc}" -map 0:v -map "[aout]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "${outPath}"`, { stdio: "inherit" });
+  ffmpeg([...ins, "-filter_complex", fc, "-map", "0:v", "-map", "[aout]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", outPath], { stdio: "inherit" });
 }
 // Manifiesto AL FINAL: ya están todos los créditos (clips, música, Freesound/biblioteca) y las
 // banderas de transformación salen de lo que se hizo, no de lo que se pensaba hacer.
