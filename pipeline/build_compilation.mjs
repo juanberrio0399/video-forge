@@ -14,6 +14,7 @@ import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
 import { hookCardText, hookCardOn, hookCardFilter, hookCardFilterLineas, hookCardHasNumber, hookCardLines, hookCardRepiteSubtitulo, hookCardSubtitleWait, hookCardManifestLine } from "./lib/hook_card.mjs";
 import { claveClip, leerUsados, elegir, registrar } from "./lib/clips_usados.mjs";
+import { partirSubtitulo, subtituloFiltro } from "./lib/subtitulo.mjs";
 
 const [niche, voicemapPath, timingPath, voicePath, outPath, format = "16:9"] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -279,26 +280,6 @@ async function buildNarrationSound(totalDur, durs) {
   return out;
 }
 
-// Subtitulo quemado (caja legible abajo).
-// Parte el texto en lineas de `per` caracteres, hasta `maxLineas` (3). Con 2 se cortaban
-// frases a media palabra en TODOS los verticales: 22 caracteres x 2 lineas = 44, y los
-// hechos pasan de ahi. Visto en el canal el 2026-10-03: "Puppies have soft paws that
-// secrete sweat to" (44 exactos) y "The crisp sound of cured soap bars being" (40), las
-// dos cortadas. Si aun asi no cabe se avisa por consola, en vez de tirar el final en silencio.
-function wrap(t, per, maxLineas = 3) {
-  const w = (t || "").split(/\s+/).filter(Boolean);
-  const L = [];
-  let c = "";
-  for (const x of w) {
-    if ((c + " " + x).trim().length > per && c) { L.push(c); c = x; }
-    else c = (c + " " + x).trim();
-  }
-  if (c) L.push(c);
-  if (L.length > maxLineas) {
-    console.warn(`[subtitulo] no cabe en ${maxLineas} lineas de ${per}: se recorta "${(t || "").slice(0, 60)}"`);
-  }
-  return L.slice(0, maxLineas).join("\n");
-}
 // TARJETA DE GANCHO (0-2,5 s): texto grande que se lee sin sonido. Se decide antes de armar los
 // clips porque, mientras está en pantalla, los subtítulos esperan (en 9:16 todos; en 16:9 solo el
 // que la repite). Se apaga en el brazo "sensory" del experimento dato-vs-sensorial, que abre sin
@@ -324,11 +305,13 @@ const delayedSubs = []; // qué subtítulos esperaron a la tarjeta (queda en el 
 
 function subFilter(i, text, wait = 0) {
   if (!FONT || !text) return "";
-  const tf = path.resolve(`${work}/sub${i}.txt`).replace(/\\/g, "/");
-  fs.writeFileSync(tf, wrap(text, W >= H ? 40 : 22));
-  const fs2 = W >= H ? 40 : 52, y = W >= H ? "h-180" : "h-460";
-  const espera = wait > 0 ? `:enable='gte(t\\,${wait})'` : "";
-  return `,drawtext=fontfile='${FONT}':textfile='${tf}':fontcolor=white:fontsize=${fs2}:line_spacing=8:box=1:boxcolor=black@0.55:boxborderw=22:x=(w-text_w)/2:y=${y}${espera}`;
+  // Una línea por archivo y un drawtext por línea, como la tarjeta de gancho.
+  const textfiles = partirSubtitulo(text, W >= H ? 40 : 22).map((linea, k) => {
+    const tf = path.resolve(`${work}/sub${i}_${k}.txt`).replace(/\\/g, "/");
+    fs.writeFileSync(tf, linea);
+    return tf;
+  });
+  return subtituloFiltro({ textfiles, font: FONT, vertical: H > W, wait });
 }
 async function makeClip(i) {
   const dur = +(durOf(i) + TD).toFixed(2);
