@@ -5,7 +5,7 @@
 //
 // Uso: node pipeline/shorts_generate.mjs <plan.json> <video.mp4> <out_plan.json>
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg } from "../shared/ffmpeg.mjs";
 
 const [planPath, videoPath, outPlan] = process.argv.slice(2);
 const { YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN } = process.env;
@@ -72,9 +72,9 @@ function makeShort(s, out) {
   } else {
     vf += ";[base]copy[vout]";
   }
-  execSync(
-    `ffmpeg -y -ss ${s.start} -to ${s.end} -i "${videoPath}" -filter_complex "${vf}" -map "[vout]" -map 0:a? ` +
-    `-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -r 30 -c:a aac -b:a 128k -movflags +faststart "${out}"`,
+  ffmpeg(
+    ["-ss", String(s.start), "-to", String(s.end), "-i", videoPath, "-filter_complex", vf, "-map", "[vout]", "-map", "0:a?",
+      "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out],
     { stdio: "inherit" }
   );
 }

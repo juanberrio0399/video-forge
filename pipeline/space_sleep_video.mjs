@@ -6,17 +6,16 @@
 //
 // Uso: node pipeline/space_sleep_video.mjs <script.json> <narration.mp3> <out.mp4>
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto, armarEntradas } from "../shared/ffmpeg.mjs";
 
 const [scriptPath = "script.json", narrPath = "narration.mp3", outPath = "sleep.mp4"] = process.argv.slice(2);
 const W = 1920, H = 1080, FPS = 24;
 const script = JSON.parse(fs.readFileSync(scriptPath, "utf8"));
 const facts = (script.facts || []).filter((f) => f && f.query);
 const work = "sleepwork"; fs.mkdirSync(work, { recursive: true });
-const sh = (c) => execSync(c, { stdio: ["ignore", "pipe", "pipe"] }).toString();
 const tf = (u, o = {}, ms = 120000) => fetch(u, { ...o, headers: { "user-agent": "video-forge/1.0 (relaxation; contact via youtube)", ...(o.headers || {}) }, signal: AbortSignal.timeout(ms) });
 
-const narrDur = parseFloat(sh(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${narrPath}"`).trim()) || 300;
+const narrDur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", narrPath], { stdio: ["ignore", "pipe", "pipe"] }).trim()) || 300;
 const DUR = +(narrDur + 3).toFixed(2); // cola suave de 3 s al final (queda ambiente + estrellas)
 console.log(`Narración: ${narrDur.toFixed(1)}s -> video ${DUR.toFixed(1)}s · datos: ${facts.length}`);
 
@@ -54,9 +53,9 @@ function starfield(dur, idx) {
   const seg = `${work}/seg${idx}.mp4`;
   const c0 = ["0x05070f", "0x0a0612", "0x060a12"][idx % 3];
   try {
-    execSync(`ffmpeg -y -f lavfi -i "gradients=s=${W}x${H}:c0=${c0}:c1=0x000000:d=${dur.toFixed(2)}:speed=0.008" -t ${dur.toFixed(2)} -vf "noise=alls=7:allf=t,vignette=a=PI/6,eq=brightness=-0.03" -r ${FPS} -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "lavfi", "-i", `gradients=s=${W}x${H}:c0=${c0}:c1=0x000000:d=${dur.toFixed(2)}:speed=0.008`, "-t", dur.toFixed(2), "-vf", "noise=alls=7:allf=t,vignette=a=PI/6,eq=brightness=-0.03", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
   } catch {
-    execSync(`ffmpeg -y -f lavfi -i "color=c=${c0}:s=${W}x${H}:d=${dur.toFixed(2)}" -vf "vignette" -r ${FPS} -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "lavfi", "-i", `color=c=${c0}:s=${W}x${H}:d=${dur.toFixed(2)}`, "-vf", "vignette", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
   }
   return { seg, kind: "generated" };
 }
@@ -71,7 +70,7 @@ function kenBurns(imgPath, dur, idx) {
     `zoompan=z=${z}:x=${panX}:y='(ih-ih/zoom)/2':d=${frames}:s=${W}x${H}:fps=${FPS},` +
     `eq=contrast=1.03:saturation=1.05:brightness=-0.02,vignette=a=PI/6`;
   const seg = `${work}/seg${idx}.mp4`;
-  execSync(`ffmpeg -y -loop 1 -i "${imgPath}" -t ${dur.toFixed(2)} -vf "${vf}" -an -r ${FPS} -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+  ffmpeg(["-loop", "1", "-i", imgPath, "-t", dur.toFixed(2), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
   return seg;
 }
 
@@ -86,7 +85,7 @@ async function buildSegment(query, dur, idx) {
       if (!r.ok) continue;
       fs.writeFileSync(ip, Buffer.from(await r.arrayBuffer()));
       // Verificar que ffmpeg pueda leerla (algunas NASA vienen corruptas/enormes).
-      try { sh(`ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "${ip}"`); } catch { continue; }
+      try { ffprobeTexto(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width", "-of", "csv=p=0", ip], { stdio: ["ignore", "pipe", "pipe"] }); } catch { continue; }
       const seg = kenBurns(ip, dur, idx);
       console.log(`  seg ${idx}: NASA "${img.title}"`);
       credits.push(`${img.title} — NASA (public domain) · https://images.nasa.gov/details/${img.id}`);
@@ -109,9 +108,9 @@ for (let i = 0; i < N; i++) {
 // Concatenar con xfade -> fondo del largo total.
 const bg = `${work}/bg.mp4`;
 if (built.length === 1) {
-  execSync(`ffmpeg -y -stream_loop -1 -i "${built[0].seg}" -t ${DUR.toFixed(2)} -r ${FPS} -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+  ffmpeg(["-stream_loop", "-1", "-i", built[0].seg, "-t", DUR.toFixed(2), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
 } else {
-  const inputs = built.map((p) => `-i "${p.seg}"`).join(" ");
+  const inputs = armarEntradas(built.map((p) => p.seg));
   let filter = "", acc = "[0:v]", accLen = segDur;
   for (let i = 1; i < built.length; i++) {
     const off = +(accLen - TD).toFixed(3);
@@ -119,20 +118,20 @@ if (built.length === 1) {
     acc = `[v${i}]`; accLen = +(accLen + segDur - TD).toFixed(3);
   }
   filter = filter.replace(/;$/, "");
-  execSync(`ffmpeg -y ${inputs} -filter_complex "${filter}" -map "${acc}" -t ${DUR.toFixed(2)} -r ${FPS} -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+  ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-t", DUR.toFixed(2), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
 }
 
 // ---------- Lecho ambiental generado (pad de La menor + brisa cósmica + eco). Legal y original. ----------
 // tremolo exige f>=0.1 Hz. Envuelto en try/catch: un ambiente que falla NO debe tumbar el render.
 const amb = `${work}/ambient.m4a`;
 try {
-  execSync(`ffmpeg -y ` +
-    `-f lavfi -i "sine=frequency=110:duration=${DUR.toFixed(2)}" ` +      // A2 (raíz)
-    `-f lavfi -i "sine=frequency=130.81:duration=${DUR.toFixed(2)}" ` +   // C3 (tercera menor)
-    `-f lavfi -i "sine=frequency=164.81:duration=${DUR.toFixed(2)}" ` +   // E3 (quinta)
-    `-f lavfi -i "sine=frequency=220:duration=${DUR.toFixed(2)}" ` +      // A3 (octava, sutil)
-    `-f lavfi -i "anoisesrc=duration=${DUR.toFixed(2)}:color=pink:amplitude=0.07" ` + // brisa cósmica
-    `-filter_complex "` +
+  ffmpeg([
+    "-f", "lavfi", "-i", `sine=frequency=110:duration=${DUR.toFixed(2)}`,      // A2 (raíz)
+    "-f", "lavfi", "-i", `sine=frequency=130.81:duration=${DUR.toFixed(2)}`,   // C3 (tercera menor)
+    "-f", "lavfi", "-i", `sine=frequency=164.81:duration=${DUR.toFixed(2)}`,   // E3 (quinta)
+    "-f", "lavfi", "-i", `sine=frequency=220:duration=${DUR.toFixed(2)}`,      // A3 (octava, sutil)
+    "-f", "lavfi", "-i", `anoisesrc=duration=${DUR.toFixed(2)}:color=pink:amplitude=0.07`, // brisa cósmica
+    "-filter_complex",
     `[0:a]volume=0.55,tremolo=f=0.10:d=0.35[d0];` +
     `[1:a]volume=0.30,tremolo=f=0.10:d=0.45[d1];` +
     `[2:a]volume=0.26,tremolo=f=0.12:d=0.4[d2];` +
@@ -140,21 +139,24 @@ try {
     `[4:a]lowpass=f=650,volume=0.55[nz];` +
     `[d0][d1][d2][d3][nz]amix=inputs=5:normalize=0[mx];` +
     `[mx]lowpass=f=1500,aecho=0.8:0.85:900|1700:0.35|0.25,volume=1.1,` +
-    `afade=t=in:d=6,afade=t=out:st=${(DUR - 7).toFixed(2)}:d=7[a]" ` +
-    `-map "[a]" -c:a aac -b:a 160k "${amb}"`, { stdio: "pipe" });
+    `afade=t=in:d=6,afade=t=out:st=${(DUR - 7).toFixed(2)}:d=7[a]`,
+    "-map", "[a]", "-c:a", "aac", "-b:a", "160k", amb,
+  ], { stdio: "pipe" });
 } catch (e) {
   console.error("ambiente principal falló -> ambiente simple:", String(e.message || e).slice(0, 140));
   try {
-    execSync(`ffmpeg -y ` +
-      `-f lavfi -i "sine=frequency=110:duration=${DUR.toFixed(2)}" ` +
-      `-f lavfi -i "sine=frequency=164.81:duration=${DUR.toFixed(2)}" ` +
-      `-f lavfi -i "anoisesrc=duration=${DUR.toFixed(2)}:color=pink:amplitude=0.05" ` +
-      `-filter_complex "[0:a]volume=0.5[a0];[1:a]volume=0.22[a1];[2:a]lowpass=f=600,volume=0.5[a2];` +
-      `[a0][a1][a2]amix=inputs=3:normalize=0,lowpass=f=1400,afade=t=in:d=5,afade=t=out:st=${(DUR - 6).toFixed(2)}:d=6[a]" ` +
-      `-map "[a]" -c:a aac -b:a 160k "${amb}"`, { stdio: "pipe" });
+    ffmpeg([
+      "-f", "lavfi", "-i", `sine=frequency=110:duration=${DUR.toFixed(2)}`,
+      "-f", "lavfi", "-i", `sine=frequency=164.81:duration=${DUR.toFixed(2)}`,
+      "-f", "lavfi", "-i", `anoisesrc=duration=${DUR.toFixed(2)}:color=pink:amplitude=0.05`,
+      "-filter_complex",
+      `[0:a]volume=0.5[a0];[1:a]volume=0.22[a1];[2:a]lowpass=f=600,volume=0.5[a2];` +
+      `[a0][a1][a2]amix=inputs=3:normalize=0,lowpass=f=1400,afade=t=in:d=5,afade=t=out:st=${(DUR - 6).toFixed(2)}:d=6[a]`,
+      "-map", "[a]", "-c:a", "aac", "-b:a", "160k", amb,
+    ], { stdio: "pipe" });
   } catch (e2) {
     console.error("ambiente simple también falló -> silencio:", String(e2.message || e2).slice(0, 140));
-    execSync(`ffmpeg -y -f lavfi -i "anullsrc=r=44100:cl=stereo" -t ${DUR.toFixed(2)} -c:a aac -b:a 96k "${amb}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", DUR.toFixed(2), "-c:a", "aac", "-b:a", "96k", amb], { stdio: "ignore" });
   }
 }
 
@@ -168,14 +170,16 @@ const titleVf = `drawtext=textfile='${work}/title.txt':fontfile='${FONT}':fontco
   `alpha='if(lt(t\\,1)\\,t\\,if(lt(t\\,6)\\,1\\,if(lt(t\\,7)\\,7-t\\,0)))':enable='between(t\\,0\\,7)'`;
 
 // ---------- Mezcla final: fondo + título + narración calmada + ambiente + fundidos ----------
-execSync(`ffmpeg -y -i "${bg}" -i "${narrPath}" -i "${amb}" ` +
-  `-filter_complex "` +
+ffmpeg([
+  "-i", bg, "-i", narrPath, "-i", amb,
+  "-filter_complex",
   `[0:v]${titleVf},fade=t=in:d=2.5,fade=t=out:st=${(DUR - 3).toFixed(2)}:d=3[v];` +
   `[1:a]loudnorm=I=-16:TP=-1.5:LRA=11[nar];` +
   `[2:a]volume=0.17[ambv];` +
-  `[nar][ambv]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]" ` +
-  `-map "[v]" -map "[a]" -t ${DUR.toFixed(2)} -r ${FPS} ` +
-  `-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "${outPath}"`, { stdio: "inherit" });
+  `[nar][ambv]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`,
+  "-map", "[v]", "-map", "[a]", "-t", DUR.toFixed(2), "-r", String(FPS),
+  "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", outPath,
+], { stdio: "inherit" });
 
 // ---------- Paquete SEO + manifiesto de compliance ----------
 const uniqCred = [...new Set(credits)];
