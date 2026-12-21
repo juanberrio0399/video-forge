@@ -31,6 +31,9 @@ on:
       idea:
         description: "Idea/ángulo que el cerebro quiere probar en esta pieza (opcional)"
         default: ""
+      ensayo:
+        description: "yes = ensayo SIN efectos: no sube a YouTube, no escribe en R2, no manda Telegram y no programa. Deja mp4, manifiesto y cuadros como artefacto (3 dias). no = como siempre"
+        default: "no"
       qa_min_duration:
         description: "QA visual: duración mínima en segundos. Vacío = 15 (short) o 60 (video). Para probar el fallo: 9999"
         default: ""
@@ -69,6 +72,9 @@ jobs:
       KIND: ${{ github.event.inputs.kind || 'video' }}
       FORMAT: ${{ github.event.inputs.format || '16:9' }}
       PUBLISH: ${{ github.event.inputs.publish || 'no' }}
+      # ensayo=yes: nada sale de la corrida (ni YouTube, ni escrituras en R2, ni Telegram). Ademas del
+      # `if` de cada paso, notify_telegram.sh, youtube_upload.mjs y youtube_schedule.mjs lo miran por dentro.
+      ENSAYO: ${{ github.event.inputs.ensayo || 'no' }}
       SLOT_TARGET: ${{ github.event.inputs.slot || '' }}
       ODDLY_IDEA: ${{ github.event.inputs.idea || '' }}
       KVOICE: af_heart
@@ -230,12 +236,32 @@ jobs:
           # #asmr solo en satisfying puro. Antes todo Short salia con la etiqueta de ASMR fija.
           node --input-type=module -e 'import fs from "node:fs";import { etiquetasOddly, unirTags } from "./pipeline/lib/oddly_tags.mjs";const p="publish/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));const e=etiquetasOddly(process.env.NICHE,process.env.VARIANT);let t=(j.title||"Oddly Loop").replace(/#shorts/ig,"").trim();j.title=(t.slice(0,88)+" #Shorts").slice(0,100);j.description=e.hashtags+"\n\n"+(j.description||"");j.tags=unirTags(e.tags,j.tags);fs.writeFileSync(p,JSON.stringify(j,null,2));console.log("marcado #Shorts:",j.title,"|",e.hashtags)'
 
+      - name: Ensayo - dejar mp4, manifiesto y cuadros como artefacto (sin subir nada)
+        if: ${{ env.SKIP != '1' && env.ENSAYO == 'yes' }}
+        run: |
+          mkdir -p ensayo/cuadros
+          cp compilation.mp4 compilation_manifest.json voicemap.json ensayo/ 2>/dev/null || true
+          cp qa.json qa_motivo.txt review.txt review.json clips_usados_new.json ensayo/ 2>/dev/null || true
+          cp -r _rev_frames ensayo/cuadros_revision 2>/dev/null || true
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 compilation.mp4 | cut -d. -f1)
+          for T in 0.5 1 2 3; do ffmpeg -y -v error -ss "$T" -i compilation.mp4 -frames:v 1 -vf scale=360:-1 "ensayo/cuadros/t${T}.png" || true; done
+          for K in 1 2 3 4 5 6; do T=$(( DUR * K / 7 )); ffmpeg -y -v error -ss "$T" -i compilation.mp4 -frames:v 1 -vf scale=360:-1 "ensayo/cuadros/p${K}_${T}s.png" || true; done
+          echo "::notice title=Oddly ensayo::ensayo=yes: no se subio nada, no se escribio en R2 ni se aviso por Telegram. QA_HOLD=${QA_HOLD:-0}. Motivo: $(cat qa_motivo.txt 2>/dev/null || true)"
+      - name: Ensayo - subir artefacto (3 dias)
+        if: ${{ env.SKIP != '1' && env.ENSAYO == 'yes' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: oddly-ensayo
+          path: ensayo/
+          retention-days: 3
+          if-no-files-found: warn
+
       - name: Subir a Oddly Loop (PRIVADO)
-        if: ${{ env.SKIP != '1' }}
+        if: ${{ env.SKIP != '1' && env.ENSAYO != 'yes' }}
         run: node pipeline/youtube_upload.mjs compilation.mp4 publish/package.json
 
       - name: niche_map (para el radar) + programar / avisar
-        if: ${{ env.SKIP != '1' }}
+        if: ${{ env.SKIP != '1' && env.ENSAYO != 'yes' }}
         run: |
           if [ ! -f publish/video_id.txt ]; then
             bash pipeline/notify_telegram.sh "❌ Oddly Loop: fallo la subida. Revisa el log." || true
