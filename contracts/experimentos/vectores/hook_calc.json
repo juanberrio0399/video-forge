@@ -1,0 +1,55 @@
+{
+  "schema_version": "1",
+  "modulo": "pipeline/lib/hook_calc.mjs",
+  "descripcion": "classifyHook(title) y summarizeHooks(episodes, retentionById). Datos inventados.",
+  "casos": [
+    { "nombre": "vacío -> unknown", "funcion": "classifyHook", "entrada": [""], "esperado": "unknown" },
+    { "nombre": "null -> unknown", "funcion": "classifyHook", "entrada": [null], "esperado": "unknown" },
+    { "nombre": "solo espacios -> unknown", "funcion": "classifyHook", "entrada": ["   "], "esperado": "unknown" },
+    { "nombre": "question: empieza con palabra interrogativa", "funcion": "classifyHook", "entrada": ["Why do owls sleep all day"], "esperado": "question" },
+    { "nombre": "question: espacios al inicio y mayúsculas", "funcion": "classifyHook", "entrada": ["   HOW do owls fly"], "esperado": "question" },
+    { "nombre": "question: abre con ¿", "funcion": "classifyHook", "entrada": ["¿Sabías esto de los búhos"], "esperado": "question" },
+    { "nombre": "question: lleva ? en cualquier parte", "funcion": "classifyHook", "entrada": ["Owls sleep a lot, right?"], "esperado": "question" },
+    { "nombre": "question gana a curiosity", "funcion": "classifyHook", "entrada": ["Is this a secret"], "esperado": "question" },
+    { "nombre": "frontera de palabra: Whyte no es why", "funcion": "classifyHook", "entrada": ["Whyte owls sleep"], "esperado": "statement" },
+    { "nombre": "frontera de palabra ASCII: 'Doña' empieza con 'do' y la ñ cuenta como frontera (\\b de JS solo ve ASCII) -> question", "funcion": "classifyHook", "entrada": ["Doña Ana canta"], "esperado": "question" },
+    { "nombre": "number: empieza con dígito", "funcion": "classifyHook", "entrada": ["5 facts about owls"], "esperado": "number" },
+    { "nombre": "number: empieza con $5", "funcion": "classifyHook", "entrada": ["$5 hack that works"], "esperado": "number" },
+    { "nombre": "number: empieza con top", "funcion": "classifyHook", "entrada": ["Top birds of the night"], "esperado": "number" },
+    { "nombre": "number: empieza con the top", "funcion": "classifyHook", "entrada": ["The top birds of the night"], "esperado": "number" },
+    { "nombre": "number gana a curiosity", "funcion": "classifyHook", "entrada": ["10 secret tricks"], "esperado": "number" },
+    { "nombre": "curiosity: palabra clave", "funcion": "classifyHook", "entrada": ["Nobody knows this about owls"], "esperado": "curiosity" },
+    { "nombre": "curiosity gana a contrast", "funcion": "classifyHook", "entrada": ["The secret before sleep"], "esperado": "curiosity" },
+    { "nombre": "contrast: vs", "funcion": "classifyHook", "entrada": ["Cats vs dogs at night"], "esperado": "contrast" },
+    { "nombre": "contrast: before", "funcion": "classifyHook", "entrada": ["Owls before and after dusk"], "esperado": "contrast" },
+    { "nombre": "statement: ninguna regla aplica", "funcion": "classifyHook", "entrada": ["Owls sleep a lot"], "esperado": "statement" },
+    {
+      "nombre": "summarizeHooks: promedia por tipo, redondea 22.5 a 23 (Math.round), omite sin curva y deja null la caída ausente",
+      "funcion": "summarizeHooks",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "Why do cats purr" },
+          { "video_id": "vid-003", "title": "5 owl facts" },
+          { "video_id": "vid-004", "title": "Owls sleep a lot" },
+          { "video_id": "vid-005", "title": "Owls fly high" },
+          { "video_id": "vid-006", "title": "How do owls hunt" }
+        ],
+        {
+          "vid-001": { "hook_score": 0.5, "early_drop_pct": 20 },
+          "vid-002": { "hook_score": 0.75, "early_drop_pct": 25 },
+          "vid-003": { "hook_score": 0.3, "early_drop_pct": 10 },
+          "vid-005": { "hook_score": 0.5, "early_drop_pct": null },
+          "vid-006": { "hook_score": null, "early_drop_pct": 40 }
+        }
+      ],
+      "esperado": {
+        "question": { "count": 2, "avg_hook_score": 0.625, "avg_early_drop_pct": 23 },
+        "number": { "count": 1, "avg_hook_score": 0.3, "avg_early_drop_pct": 10 },
+        "statement": { "count": 1, "avg_hook_score": 0.5, "avg_early_drop_pct": null }
+      }
+    },
+    { "nombre": "summarizeHooks: sin episodios", "funcion": "summarizeHooks", "entrada": [[], {}], "esperado": {} },
+    { "nombre": "summarizeHooks: entradas null", "funcion": "summarizeHooks", "entrada": [null, null], "esperado": {} }
+  ]
+}

@@ -1,6 +1,6 @@
 # Plan — video-forge
 
-Actualizado: 2026-11-09 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
+Actualizado: 2026-12-11 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
 
 El cómo está en el [README](README.md) y en [`docs/`](docs/). Este archivo dice dónde está el proyecto y qué sigue.
 
@@ -68,20 +68,27 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-10-22 | #151 (`uploadLimitExceeded`) cerrado: no se repitió en más de 100 corridas a 12 Shorts/día | — |
 | 2026-10-24 | `clipper/` apagado: su filtro de licencia dejaba pasar material ajeno | — |
 | 2026-11-09 | README bilingüe; docs de decisiones, operación y producto (historias, flujos, datos) | #234 |
+| 2026-11 | **Veredicto del A/B de formato:** ganó `un_hecho` (n6 vs n8, mediana +733 pts en animales); se escala y se prueba en satisfying | #191 |
 | 2026-11-27 | **T-016, Oddly sin riesgos con YouTube.** Decidido el 27-nov y hecho el 29-nov. (1) Fuera la pista CC-BY de Kevin MacLeod: la cama de fondo la genera `ambient_bed.mjs` y entra al manifiesto con licencia `original`. Una música sin `music.json` queda `unknown` y la puerta la bloquea. (2) Las banderas de transformación se calculan (`lib/transformacion.mjs`) y los clips sueltos `clip_*` quedan bloqueados a propósito. (3) `trend_oddly` sale por `produce_oddly` con `un_hecho` y `tendencia_global`. (4) Tags por nicho (`lib/oddly_tags.mjs`), animales sin `#asmr`, y el canal se presenta como datos de animales (aplicar con `set_oddly_branding.yml`; la marca anterior queda en `channel.anterior.json`). (5) `produccion_24h` ya no cuenta como "sin video" las corridas en tope | T-016 |
-| 2026-12-21 | **T-037, ffmpeg y ffprobe sin shell.** Los scripts de `pipeline/` llaman a ffmpeg/ffprobe con arreglos de argumentos por `shared/ffmpeg.mjs` (`execFileSync`, sin shell), y `radar_scan` pasa `gh` y `git` igual. Pruebas de argumentos en `tests/ffmpeg_args.test.mjs` y candado en `tests/sin_shell.test.mjs`. `qa_check.probe` ahora recibe un arreglo. Las 2 pruebas de `tests/tope_dia.test.mjs` que lanzan node tienen 30 s de tiempo límite | T-037 |
+| 2026-12-12 | **Esquema común de experimentos (v1):** contrato JSON, validador y vectores de referencia para portar la lógica a Python sin compartir datos (`docs/ESQUEMA_EXPERIMENTOS.md`, T-024) | — |
+| 2026-12-12 | **Validar demanda antes de producir (apagado por defecto):** `demanda_check.mjs` consulta last30days aislado y sin claves y marca los ángulos sin verificar (`docs/DEMANDA.md`, T-066) | — |
+| 2026-12-21 | **T-037, ffmpeg y ffprobe sin shell.** Los scripts de `pipeline/` llaman a ffmpeg/ffprobe con arreglos de argumentos por `shared/ffmpeg.mjs` (`execFileSync`, sin shell), y `radar_scan` pasa `gh` y `git` igual. Pruebas de argumentos en `tests/ffmpeg_args.test.mjs` y candado en `tests/sin_shell.test.mjs`. `qa_check.probe` ahora recibe un arreglo. Las pruebas de `tests/tope_dia.test.mjs` que lanzan node tienen 30 s de tiempo límite | T-037 |
 
 ## Qué falta
 
-**Ahora**
-1. **Veredicto del A/B de formato.** Se esperaba entre el 14 y el 17 de octubre, cuando hubiera 5 videos maduros por brazo. Si gana `un_hecho`, se escala; si no, el problema está más arriba que el formato.
+En orden de ataque (triaje de issues del 2026-12-11):
 
-**Después**
-2. #152: CLI de HyperFrames 41 versiones atrás.
-3. #144: Kokoro solo con ONNX, sin PyTorch.
-4. Ideas del radar abiertas: #187 (OIDC para Cloudflare), #181 (FFmpeg.wasm), #179 (modelo de video abierto), #180 (descubribilidad), #190 (NOTICE y atribución).
+- [x] **`shorts_plan.yml`** — resuelto en #264: se quitó el cron y ya no falla si falta `timing.json`.
+- [ ] **Radar con Gemini.** Antes daba 404 (modelo retirado) y 429; el último barrido (8-dic) salió en verde, así que primero confirmar si sigue fallando. Sin issue todavía.
+- [ ] #180: descubribilidad en GitHub (topics, About, social preview). Es lo único que ataca el problema de negocio.
+- [ ] #144: Kokoro solo con ONNX, sin PyTorch (6 workflows lo usan).
+- [ ] #152: CLI de HyperFrames pineada en 0.7.68; solo con prueba de render frame por frame, en su propio ticket.
+- [ ] #266: observabilidad de la Factory con Axiom (prioridad baja).
+- [ ] #271: AI Foley con video-a-audio (idea, prioridad baja).
 
-Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #146, #122, #123, #132, #133, #134 y #45.
+**Propuestos para cerrar (pendiente de Juan):** #255 (SambaNova ya está en `pipeline/llm.mjs`; GitHub Models se quitó a propósito), #179 (pide GPU; el proyecto cuesta 0), #181 (Actions ya usa ffmpeg nativo), #246 (`pipeline/ab_tests.mjs` solo mide cohortes de formato; en Shorts la miniatura pesa poco y YouTube ya trae su prueba nativa), #254 (apunta a `clipper/`, apagado desde el 2026-10-24), #245 (el radar es un script en Actions; no hay servidores MCP que conectar), #256 (encuestas con Playwright sobre YouTube Studio: frágil y contra sus términos). Cuando Juan los cierre, pasan a "Ya cerrados".
+
+Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #146, #122, #123, #132, #133, #134, #45, #187 y #190.
 
 **Pendientes de T-037**
 - `pipeline/radar_implement.mjs:266` corre comandos de npm y ruff que necesitan shell (textos fijos): ticket aparte si se quiere cerrar.

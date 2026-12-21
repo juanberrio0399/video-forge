@@ -51,7 +51,7 @@ describe("best_slot respeta el tope (lo que usan TODOS los workflows de Oddly)",
     const conTope = Date.parse(run(llenoEseDia, { TOPE_FILE: VARIANTS }));
     expect(diaET(conTope)).not.toBe(diaET(sinTope));
     expect(conTope).toBeGreaterThan(sinTope);
-  }, 30000); // lanza procesos de node: con la máquina cargada pasan de los 5 s por defecto
+  }, 30000); // lanza 2 procesos hijos: con 60+ workers en paralelo los 5 s por defecto no alcanzan
   it("sin TOPE_FILE (The Data Lens) no cambia nada", () => {
     const sinTope = Date.parse(run([]));
     const llenoEseDia = Array.from({ length: 6 }, (_, i) => sinTope + 2 * H + i * 60 * 1000);

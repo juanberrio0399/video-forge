@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/experimentos/episodio.schema.json",
+  "title": "Episodio",
+  "description": "Un video medido de UN canal. Lleva solo hechos y métricas del propio canal; nunca datos de otro proyecto.",
+  "type": "object",
+  "required": ["schema_version", "channel", "video_id", "published_at", "format", "seconds", "mature"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1"] },
+    "channel": { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9_-]+$" },
+    "video_id": { "type": "string" },
+    "published_at": { "type": ["string", "null"] },
+    "format": { "type": "string", "enum": ["short", "long"] },
+    "seconds": { "type": "number", "minimum": 0 },
+    "mature": { "type": "boolean" },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "views": { "type": ["number", "null"] },
+        "vpd": { "type": ["number", "null"] },
+        "vs_baseline_pct": { "type": ["number", "null"] },
+        "hook_score": { "type": ["number", "null"] },
+        "early_drop_pct": { "type": ["number", "null"] }
+      }
+    },
+    "variables": {
+      "type": "object",
+      "properties": {
+        "hook_type": { "type": ["string", "null"] },
+        "variant": { "type": ["string", "null"] },
+        "niche": { "type": ["string", "null"] },
+        "topic": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
