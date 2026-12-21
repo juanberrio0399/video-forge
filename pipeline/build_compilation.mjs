@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { ffmpeg, ffprobeTexto, hasAudio, armarEntradas } from "../shared/ffmpeg.mjs";
 import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
+import { hookCardText, hookCardOn, hookCardFilter, hookCardHasNumber, hookCardLines, hookCardRepiteSubtitulo, hookCardSubtitleWait, hookCardManifestLine } from "./lib/hook_card.mjs";
 
 const [niche, voicemapPath, timingPath, voicePath, outPath, format = "16:9"] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -262,12 +263,32 @@ function wrap(t, per, maxLineas = 3) {
   }
   return L.slice(0, maxLineas).join("\n");
 }
-function subFilter(i, text) {
+// TARJETA DE GANCHO (0-2,5 s): texto grande que se lee sin sonido. Se decide antes de armar los
+// clips porque, mientras está en pantalla, los subtítulos esperan (en 9:16 todos; en 16:9 solo el
+// que la repite). Se apaga en el brazo "sensory" del experimento dato-vs-sensorial, que abre sin
+// texto. El texto va a ffmpeg solo por textfile + expansion=none.
+const hookArm = vm.hook_arm || null;
+const hookText = hookCardText(vm);
+let hookCard = !!(FONT && hookText && hookCardOn(hookArm));
+let hookVf = "";
+if (hookCard) {
+  const tf = path.resolve(`${work}/hookcard.txt`).replace(/\\/g, "/");
+  fs.writeFileSync(tf, hookCardLines(hookText).join("\n"));
+  hookVf = hookCardFilter({ textfile: tf, font: FONT, W, text: hookText });
+  // Se prueba el filtro en un cuadro negro ANTES de retrasar subtítulos: si falla, no hay tarjeta
+  // y los subtítulos salen desde el segundo 0.
+  try { ff(["-f", "lavfi", "-i", `color=c=black:s=${W}x${H}:d=0.1`, "-vf", hookVf, "-frames:v", "1", "-f", "null", "-"]); }
+  catch (e) { console.warn(`[tarjeta de gancho] el drawtext no corre (${e.message}); sigo sin tarjeta.`); hookCard = false; }
+}
+const delayedSubs = []; // qué subtítulos esperaron a la tarjeta (queda en el manifiesto)
+
+function subFilter(i, text, wait = 0) {
   if (!FONT || !text) return "";
   const tf = path.resolve(`${work}/sub${i}.txt`).replace(/\\/g, "/");
   fs.writeFileSync(tf, wrap(text, W >= H ? 40 : 22));
   const fs2 = W >= H ? 40 : 52, y = W >= H ? "h-180" : "h-460";
-  return `,drawtext=fontfile='${FONT}':textfile='${tf}':fontcolor=white:fontsize=${fs2}:line_spacing=8:box=1:boxcolor=black@0.55:boxborderw=22:x=(w-text_w)/2:y=${y}`;
+  const espera = wait > 0 ? `:enable='gte(t\\,${wait})'` : "";
+  return `,drawtext=fontfile='${FONT}':textfile='${tf}':fontcolor=white:fontsize=${fs2}:line_spacing=8:box=1:boxcolor=black@0.55:boxborderw=22:x=(w-text_w)/2:y=${y}${espera}`;
 }
 async function makeClip(i) {
   const dur = +(durOf(i) + TD).toFixed(2);
@@ -277,7 +298,13 @@ async function makeClip(i) {
   if (!got) return null;
   const raw = `${work}/raw${i}.mp4`;
   await dl(got.url, raw);
-  const vf = `${COVER},${NGRADE}${subFilter(i, beats[i].text || beats[i].subtitle)}`;
+  const text = beats[i].text || beats[i].subtitle;
+  // Dónde arranca este clip en el video final (cada xfade lo adelanta TD).
+  const inicio = durs.reduce((a, b) => a + b, 0) - durs.length * TD;
+  const wait = hookCard && FONT && text
+    ? hookCardSubtitleWait({ inicio, vertical: H > W, repite: !durs.length && hookCardRepiteSubtitulo(hookText, text) })
+    : 0;
+  const vf = `${COVER},${NGRADE}${subFilter(i, text, wait)}`;
   if (profile.keepAudio) {
     // Nichos de SONIDO (ASMR/relax): conservamos el audio original del clip. Si el clip no
     // trae audio, le ponemos silencio para que todos los clips tengan pista (join uniforme).
@@ -290,6 +317,7 @@ async function makeClip(i) {
     ff(["-stream_loop", "-1", "-i", raw, "-t", String(dur), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out]);
   }
   fs.rmSync(raw, { force: true });
+  if (wait > 0) delayedSubs.push({ clip: i, wait, hidden: wait >= dur }); // hidden: el clip acaba antes
   manifest.clips.push({ clip_id: `clip${i}`, source: got.source, license: got.license, url: got.url, query: q });
   return { out, dur };
 }
@@ -311,11 +339,14 @@ if (!parts.length) {
   console.error("Sin clips (¿faltan API keys de stock?) -> no armo la compilación."); process.exit(1);
 }
 
-// Unir con transiciones (xfade).
+// La tarjeta se quema sobre el video ya unido (no por clip).
+// Unir con transiciones (xfade) y, si toca, quemar la tarjeta encima.
 const silent = `${work}/silent.mp4`;
-if (parts.length === 1) {
-  ffmpeg(["-i", parts[0], "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
-} else {
+function unir(conTarjeta) {
+  if (parts.length === 1) {
+    ffmpeg(["-i", parts[0], ...(conTarjeta ? ["-vf", hookVf] : []), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
+    return;
+  }
   const inputs = armarEntradas(parts);
   let filter = "", acc = "[0:v]", accLen = durs[0];
   for (let i = 1; i < parts.length; i++) {
@@ -323,9 +354,32 @@ if (parts.length === 1) {
     filter += `${acc}[${i}:v]xfade=transition=${tr}:duration=${TD}:offset=${offset}[v${i}];`;
     acc = `[v${i}]`; accLen = +(accLen + durs[i] - TD).toFixed(3);
   }
+  if (conTarjeta) { filter += `${acc}${hookVf}[vh];`; acc = "[vh]"; }
   filter = filter.replace(/;$/, "");
   ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
 }
+try { unir(hookCard); }
+catch (e) {
+  if (!hookCard) throw e;
+  // La tarjeta nunca tumba el video: se rehace la unión sin ella y se sigue.
+  console.warn(`[tarjeta de gancho] el drawtext falló (${(e.message || "").split("\n")[0]}); rehago la unión sin tarjeta.`);
+  hookCard = false;
+  unir(false);
+}
+// El aviso va DESPUÉS de unir: antes podía anunciar una tarjeta que el respaldo quitaba.
+console.log(hookCard
+  ? `  Tarjeta de gancho: "${hookText}"${hookArm ? ` (brazo ${hookArm})` : ""}`
+  : `  Sin tarjeta de gancho (${!hookCardOn(hookArm) ? "brazo sensorial del experimento" : !FONT ? "sin fuente" : !hookText ? "sin texto" : "el drawtext falló"})`);
+manifest.transform = { ...(manifest.transform || {}), hook_card: hookCard };
+manifest.hook_arm = hookArm;
+manifest.hook_card_delayed_subtitles = delayedSubs;
+if (hookCard) manifest.hook_card_text = hookText;
+if (hookCard && hookArm === "data" && !hookCardHasNumber(hookText)) {
+  console.warn(`[tarjeta de gancho] brazo "data" pero el texto no trae número: "${hookText}"`);
+  manifest.hook_card_has_number = false;
+}
+fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
+console.log(hookCardManifestLine(manifest));
 
 // Ambiente = audio ORIGINAL de los clips (solo nichos de sonido: ASMR/relax). Lo unimos
 // con acrossfade (misma duración TD que el xfade de video) para que quede en sync.
@@ -388,6 +442,7 @@ if (!mix.length) {
 // banderas de transformación salen de lo que se hizo, no de lo que se pensaba hacer.
 const vozSeg = durVoz();
 manifest.transform = banderas({ voz: vozSeg, clips: parts.length, guion: hayGuion(beats), camaSonido: camaReal && !!ambient && profile.amb > 0 });
+manifest.transform.hook_card = hookCard; // la tarjeta no es una bandera de transformación: se conserva tras recalcularlas
 fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
 console.log(`Transformación calculada: ${JSON.stringify(manifest.transform)} (voz ${vozSeg.toFixed(1)}s, ${parts.length} clips)`);
 console.log(`Compilación lista -> ${outPath} (${parts.length} clips ${format}, nicho ${niche}, ${hasVoice ? "narrado" : "SIN voz / ASMR puro"}). Manifiesto: compilation_manifest.json`);

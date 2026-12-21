@@ -90,6 +90,11 @@ export function scoreVideo(ep = {}, ret = null, opts = {}) {
   };
 }
 
+// Umbrales de "patrón real" entre los outliers (los usa también oddly_learn.mjs): al menos
+// 30% más frecuente entre los ganadores que en el canal, y con al menos 3 ganadores detrás.
+export const PATRON_LIFT_MIN = 1.3;
+export const PATRON_MIN_GANADORES = 3;
+
 // Matriz de OUTLIERS: videos maduros que superan la mediana por >= factor. Extrae el patrón
 // dominante (formato + tipo de hook) para proponer un experimento (Fase 2 §22).
 export function findOutliers(episodes, opts = {}) {
@@ -134,7 +139,7 @@ export function findOutliers(episodes, opts = {}) {
   const fmtTop = patron("format");
 
   // Umbrales: sobre-representado al menos 30% y con al menos 3 ganadores detras.
-  const LIFT_MIN = 1.3, MIN_GANADORES = 3;
+  const LIFT_MIN = PATRON_LIFT_MIN, MIN_GANADORES = PATRON_MIN_GANADORES;
   const real = (p) => !!(p && p.lift != null && p.lift >= LIFT_MIN && p.count >= MIN_GANADORES);
 
   let suggestion;

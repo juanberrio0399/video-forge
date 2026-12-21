@@ -102,13 +102,16 @@ jobs:
         if: ${{ env.SKIP != '1' }}
         run: if [ "$KIND" = "short" ]; then echo "FORMAT=9:16" >> "$GITHUB_ENV"; fi
 
-      - name: Aprendizaje del canal (titulos ganadores) -> el guion imita lo que rinde
+      - name: Aprendizaje del canal (patron sobre-representado, lift y muestra) -> el guion
         if: ${{ env.SKIP != '1' }}
         run: |
+          # auto2_state.json se sigue bajando: el paso del guion lo usa para el inventario de titulos.
           npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/state.json" --file=auto2_state.json --remote 2>/dev/null || echo '{}' > auto2_state.json
-          LEARN=$(node -e 'try{const s=JSON.parse(require("fs").readFileSync("auto2_state.json","utf8"));const t=(s.top||[]).slice(0,5).map(v=>`"${(v.title||"").replace(/ #Shorts$/,"").replace(/[\r\n]+/g," ")}" (${v.vpd||0}/dia${v.niche_label?", "+v.niche_label:""})`).join(" · ");process.stdout.write(t)}catch(e){}')
+          # Solo el scores.json de Oddly (auto2): nunca el de Data Lens.
+          npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/scores.json" --file=auto2_scores.json --remote 2>/dev/null || echo '{}' > auto2_scores.json
+          LEARN=$(node pipeline/oddly_learn.mjs auto2_scores.json)
           echo "ODDLY_LEARN=${LEARN}" >> "$GITHUB_ENV"
-          [ -n "$LEARN" ] && echo "Aprendizaje: $LEARN" || echo "Sin datos de aprendizaje aun (usa el prompt base)"
+          [ -n "$LEARN" ] && echo "Aprendizaje: $LEARN" || echo "Aprendizaje: sin patron sobre-representado, prompt base"
       - name: Guion de la compilacion (IA)
         if: ${{ env.SKIP != '1' }}
         run: |
