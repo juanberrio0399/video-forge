@@ -21,6 +21,9 @@ function archivos(dir) {
 }
 const rel = (p) => path.relative(RAIZ, p).replace(/\\/g, "/");
 const codigo = [...archivos(path.join(RAIZ, "pipeline")), ...archivos(path.join(RAIZ, "shared"))];
+// Se leen una sola vez al cargar: dentro de un test, con la suite completa en paralelo, el disco
+// lento agotaba el tiempo de 5 s.
+const texto = new Map(codigo.map((f) => [f, fs.readFileSync(f, "utf8")]));
 
 // Unicas excepciones: archivos que aun usan execSync, con el motivo.
 const EXCEPCIONES = {
@@ -38,12 +41,12 @@ describe("candado: nada de shell en pipeline/ ni shared/", () => {
   });
 
   it("ningun archivo usa shell: true", () => {
-    const malos = codigo.filter((f) => /shell\s*:\s*true/.test(fs.readFileSync(f, "utf8"))).map(rel);
+    const malos = codigo.filter((f) => /shell\s*:\s*true/.test(texto.get(f))).map(rel);
     expect(malos).toEqual([]);
   });
 
   it("execSync solo aparece en las excepciones documentadas", () => {
-    const usan = codigo.filter((f) => /\bexecSync\b/.test(fs.readFileSync(f, "utf8"))).map(rel).sort();
+    const usan = codigo.filter((f) => /\bexecSync\b/.test(texto.get(f))).map(rel).sort();
     expect(usan).toEqual(Object.keys(EXCEPCIONES).sort());
   });
 
@@ -56,7 +59,7 @@ describe("candado: nada de shell en pipeline/ ni shared/", () => {
   });
 
   it("no queda un comando de ffmpeg/ffprobe escrito como texto", () => {
-    const malos = codigo.filter((f) => /[`"']\s*(ffmpeg|ffprobe)\s+-/.test(fs.readFileSync(f, "utf8"))).map(rel);
+    const malos = codigo.filter((f) => /[`"']\s*(ffmpeg|ffprobe)\s+-/.test(texto.get(f))).map(rel);
     expect(malos).toEqual([]);
   });
 

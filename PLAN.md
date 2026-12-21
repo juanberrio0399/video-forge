@@ -69,6 +69,7 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-10-24 | `clipper/` apagado: su filtro de licencia dejaba pasar material ajeno | — |
 | 2026-11-09 | README bilingüe; docs de decisiones, operación y producto (historias, flujos, datos) | #234 |
 | 2026-11-27 | **T-016, Oddly sin riesgos con YouTube.** Decidido el 27-nov y hecho el 29-nov. (1) Fuera la pista CC-BY de Kevin MacLeod: la cama de fondo la genera `ambient_bed.mjs` y entra al manifiesto con licencia `original`. Una música sin `music.json` queda `unknown` y la puerta la bloquea. (2) Las banderas de transformación se calculan (`lib/transformacion.mjs`) y los clips sueltos `clip_*` quedan bloqueados a propósito. (3) `trend_oddly` sale por `produce_oddly` con `un_hecho` y `tendencia_global`. (4) Tags por nicho (`lib/oddly_tags.mjs`), animales sin `#asmr`, y el canal se presenta como datos de animales (aplicar con `set_oddly_branding.yml`; la marca anterior queda en `channel.anterior.json`). (5) `produccion_24h` ya no cuenta como "sin video" las corridas en tope | T-016 |
+| 2026-12-21 | **T-037, ffmpeg y ffprobe sin shell.** Los scripts de `pipeline/` llaman a ffmpeg/ffprobe con arreglos de argumentos por `shared/ffmpeg.mjs` (`execFileSync`, sin shell), y `radar_scan` pasa `gh` y `git` igual. Pruebas de argumentos en `tests/ffmpeg_args.test.mjs` y candado en `tests/sin_shell.test.mjs`. `qa_check.probe` ahora recibe un arreglo. Las 2 pruebas de `tests/tope_dia.test.mjs` que lanzan node tienen 30 s de tiempo límite | T-037 |
 
 ## Qué falta
 
@@ -82,7 +83,14 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 
 Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #146, #122, #123, #132, #133, #134 y #45.
 
+**Pendientes de T-037**
+- `pipeline/radar_implement.mjs:266` corre comandos de npm y ruff que necesitan shell (textos fijos): ticket aparte si se quiere cerrar.
+- `.github/workflows/render_phased.yml:70` sigue armando ffmpeg como texto con `execSync`; quedó fuera de alcance y CodeQL podría marcarlo.
+- Reforzar el candado `tests/sin_shell.test.mjs`: prohibir `exec` de `child_process` y aceptar solo `shell: false`.
+- Mezclar `shared/ffmpeg.mjs` dispara `deploy-bot.yml` por el filtro `shared/**`; excluirlo con `!shared/ffmpeg.mjs` si molesta.
+
 **Depende de Juan**
+- Correr un corto de punta a punta (por ejemplo `build_short`) y comprobar que sale igual; revisar CodeQL en el PR.
 - Decidir qué pasa con The Data Lens tras el clipping: reactivar, dejar solo métricas o cerrar.
 - Encender los largos si algún día se quieren: `channel/largos.json` → `"activo": true`.
 
@@ -95,4 +103,5 @@ Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #14
 - **`inventory_cache.json` no es fuente**: lo escribe el bot solo al abrir la app y 7 workflows lo borran a propósito.
 - **Los tests deben usar la forma real de los datos.** En `state.json`, `shorts` es un conteo, no una lista.
 - **Protección de `main`**: rama al día (`strict`) y conversaciones resueltas; CodeQL abre hilos que bloquean el merge.
+- **ffmpeg y ffprobe se llaman solo por `shared/ffmpeg.mjs`.** `tests/sin_shell.test.mjs` falla si vuelve un `execSync` con plantilla o un `shell: true` en `pipeline/` o `shared/`.
 - **Los dos canales nunca comparten** estado, credenciales ni agendado.

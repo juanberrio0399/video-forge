@@ -92,9 +92,9 @@ Hacen falta los secretos de [docs/OPERACION.md](docs/OPERACION.md#secretos-y-var
 | `.github/workflows/` | 84 workflows, uno por paso; se encadenan con `workflow_dispatch` usando el PAT. |
 | `bot/` | Worker de Cloudflare: `/api/*`, la Mini App de Telegram (`/os`, `/cerebro`) y el cron de 30 min que compensa los crons que GitHub se salta. |
 | `radar-bot/` | Worker aparte: la Mini App de Radar (ejecutar → revisar → merge de PRs). |
-| `shared/` | Piezas de UI compartidas por los bots (shell, tokens, la vista unificada de "hoy"). |
+| `shared/` | Piezas de UI compartidas por los bots (shell, tokens, la vista unificada de "hoy") y `ffmpeg.mjs`, el ayudante con el que `pipeline/` llama a ffmpeg/ffprobe sin shell. |
 | `channel/`, `channel/auto2/` | Semillas de The Data Lens y de Oddly Loop (cadencia, lista blanca de fuentes, nichos, branding). El estado vivo está en R2. |
-| `tests/` | Suites de vitest sobre `pipeline/lib/`, el contrato del OS y el bash de los workflows. |
+| `tests/` | Suites de vitest sobre `pipeline/lib/`, el contrato del OS y el bash de los workflows, y el candado `sin_shell.test.mjs`, que falla si vuelven los comandos de ffmpeg armados como texto. |
 | `clipper/` | Recortador local (no nube) de videos CC-BY. **Apagado desde el 2026-10-24**: su filtro de licencia dejaba pasar material ajeno. |
 | `skills/` | Notas de oficio por área (guion, voz, SEO, Shorts, monetización) que alimentan los prompts. |
 | `projects/`, `index.html`, `meta.json`, `hyperframes.json` | Composición HyperFrames del canal principal (HTML → MP4). |
