@@ -3,6 +3,8 @@ name: Producir compilacion (Oddly Loop / canal auto)
 # Loop del 2do canal (Oddly Loop): guion de compilacion -> voz Kokoro -> ensamblar clips
 # LEGALES (Pexels/Pixabay) + narracion + musica + ranking -> PUERTA de compliance -> subir a
 # Oddly Loop (YT2) -> programar a la mejor hora (o dejar privado para revisar) -> niche_map.
+# Los clips no se repiten entre videos (memoria channel/auto2/clips_usados.json en R2) y un QA
+# visual (duracion, audio, negros + 5 frames con IA) retiene en PRIVADO lo que no pase, con aviso.
 # Reusa youtube_upload / youtube_schedule mapeando YT2_* -> YT_*.
 
 on:
@@ -28,6 +30,9 @@ on:
         default: ""
       idea:
         description: "Idea/ángulo que el cerebro quiere probar en esta pieza (opcional)"
+        default: ""
+      qa_min_duration:
+        description: "QA visual: duración mínima en segundos. Vacío = 15 (short) o 60 (video). Para probar el fallo: 9999"
         default: ""
 
 permissions:
@@ -159,6 +164,12 @@ jobs:
             mkdir -p asmr_lib && tar xzf asmr_lib.tgz -C asmr_lib && echo "biblioteca ASMR curada lista ($(ls asmr_lib/*.mp3 2>/dev/null | wc -l) sonidos)"
           else echo "sin biblioteca curada -> usare Freesound en vivo o el audio del clip"; fi
 
+      - name: Memoria de clips usados (para no repetir clips entre videos)
+        if: ${{ env.SKIP != '1' }}
+        run: |
+          # Solo channel/auto2/ (Oddly). Si no existe o falla, arranca vacia: nunca frena la produccion.
+          npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/clips_usados.json" --file=clips_usados.json --remote 2>/dev/null || echo '{}' > clips_usados.json
+
       - name: Ensamblar la compilacion (clips LEGALES + narracion + ranking)
         if: ${{ env.SKIP != '1' }}
         run: node pipeline/build_compilation.mjs "$NICHE" voicemap.json voice.wav.timing.json voice.wav compilation.mp4 "$FORMAT"
@@ -171,6 +182,34 @@ jobs:
           else
             bash pipeline/notify_telegram.sh "🚫 Oddly Loop: NO publico — la puerta de compliance rechazo el material:"$'\n'"$(cat compliance_fail.txt 2>/dev/null)" || true
             exit 1
+          fi
+
+      - name: QA visual (duracion, audio, negros + 5 frames con IA) antes de programar
+        if: ${{ env.SKIP != '1' }}
+        env:
+          QA_BLACK: "1"        # negros y silencio (opt-in de qa_check; Data Lens no lo usa)
+          QA_HOLD_SCORE: "5"   # nota de Gemini por debajo de esto -> retener. Quitarlo = la nota solo informa
+          QA_MIN_DURATION_IN: ${{ github.event.inputs.qa_min_duration || '' }}
+        run: |
+          # Este paso NUNCA hace exit 1: si algo falla, el video se sube igual en PRIVADO para que Juan
+          # lo vea, pero NO se programa (QA_HOLD=1) y llega un aviso con el motivo.
+          MIN=60; [ "$KIND" = "short" ] && MIN=15
+          MIN="${QA_MIN_DURATION_IN:-$MIN}"
+          QA_MIN_DURATION="$MIN" node pipeline/qa_check.mjs compilation.mp4 0 qa.json || true
+          TITLE=$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync("voicemap.json","utf8")).title||"Oddly Satisfying")}catch(e){process.stdout.write("Oddly Satisfying")}')
+          # Un fotograma por clip de stock del manifiesto (minimo 3, tope 12; si no se puede leer, 5).
+          NFR=$(node -e 'try{const n=JSON.parse(require("fs").readFileSync("compilation_manifest.json","utf8")).clips.filter((c)=>c.source==="pexels"||c.source==="pixabay").length;process.stdout.write(String(Math.min(12,Math.max(3,n))))}catch(e){process.stdout.write("5")}')
+          REVIEW_FRAMES="$NFR" REVIEW_TEMA="$NICHE" REVIEW_CANAL=oddly REVIEW_MANIFEST=compilation_manifest.json node pipeline/review_video.mjs compilation.mp4 "$TITLE" review.txt review.json voicemap.json || true
+          # Motivos de retencion: qa.json no paso (o no existe); o Gemini SI respondio (hay review.txt) y
+          # (a) marco defectos (negro, borroso, marca de agua, fuera de tema) o (b) su nota es menor que
+          # QA_HOLD_SCORE. Si Gemini fallo, ni la nota ni los defectos cuentan.
+          node -e 'const fs=require("fs");const r=(f)=>{try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch(e){return null}};const m=[];const qa=r("qa.json");if(!qa)m.push("el QA no corrio (sin qa.json)");else if(!qa.passed)m.push(...(qa.reasons&&qa.reasons.length?qa.reasons:["QA rechazo el video"]));const th=+process.env.QA_HOLD_SCORE||0;const rv=r("review.json");const s=rv?+rv.score||0:0;if(th>0&&fs.existsSync("review.txt")&&s>0&&s<th)m.push("nota de la revision IA "+s+"/10 (minimo "+th+")");const df=rv&&Array.isArray(rv.defects)?rv.defects.filter((d)=>typeof d==="string"&&d):[];if(fs.existsSync("review.txt")&&s>0&&df.length)m.push("la revision IA marco defectos en frames: "+df.join(", "));fs.writeFileSync("qa_motivo.txt",m.join("; ").replace(/[\r\n]+/g," ").slice(0,500))' || echo "no pude leer el resultado del QA" > qa_motivo.txt
+          MOTIVO=$(cat qa_motivo.txt 2>/dev/null || true)
+          if [ -n "$MOTIVO" ]; then
+            echo "QA_HOLD=1" >> "$GITHUB_ENV"
+            echo "::warning title=Oddly retenido en privado::${MOTIVO}"
+          else
+            echo "QA visual ok: se puede programar"
           fi
 
       - name: SEO (titulo/descripcion/tags) para Oddly Loop
@@ -213,9 +252,25 @@ jobs:
           # Registrar el titulo publicado para que la proxima corrida no lo repita.
           node -e 'const fs=require("fs");let u=[];try{u=JSON.parse(fs.readFileSync("oddly_titles.json","utf8"))}catch(e){}if(!Array.isArray(u))u=[];let t="";try{t=JSON.parse(fs.readFileSync("voicemap.json","utf8")).title||""}catch(e){}t=String(t).trim();if(t&&!u.includes(t))u.push(t);fs.writeFileSync("oddly_titles_new.json",JSON.stringify(u.slice(-500)))' || true
           npx --yes wrangler@4 r2 object put "$BUCKET/channel/auto2/titles.json" --file=oddly_titles_new.json --remote --content-type application/json || true
+          # Memoria de clips: se vuelve a bajar la remota JUSTO antes del put y se mezcla (unir) con la de
+          # esta corrida, para que dos corridas a la vez no se pisen. Se registra aunque el QA retenga el
+          # video: quedo subido en privado y, si Juan lo publica, esos clips ya cuentan.
+          if [ -f clips_usados_new.json ]; then
+            npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/clips_usados.json" --file=clips_usados_remoto.json --remote 2>/dev/null || echo '{}' > clips_usados_remoto.json
+            if node pipeline/clips_merge.mjs clips_usados_new.json clips_usados_remoto.json clips_usados_merged.json; then
+              npx --yes wrangler@4 r2 object put "$BUCKET/channel/auto2/clips_usados.json" --file=clips_usados_merged.json --remote --content-type application/json || true
+            else echo "::warning title=Oddly memoria de clips::no pude mezclar clips_usados (la proxima corrida puede repetir clips)"; fi
+          fi
           # Publicar: programar a la mejor hora, o dejar privado para revisar.
           PIEZA="compilacion"; [ "$KIND" = "short" ] && PIEZA="Short 📱"
-          if [ "$PUBLISH" = "yes" ]; then
+          if [ "${QA_HOLD:-}" = "1" ]; then
+            # No paso la revision visual: NO se programa (aunque PUBLISH=yes). Queda PRIVADO y se avisa ya.
+            # review.txt es texto de la IA: va como dato (argumento entre comillas -> --data-urlencode), nunca se evalua.
+            MOTIVO=$(cat qa_motivo.txt 2>/dev/null || true)
+            REV=$(head -n 15 review.txt 2>/dev/null | cut -c1-300 || true)
+            NOTIFY_NOW=1 bash pipeline/notify_telegram.sh "⚠️ Oddly Loop: ${PIEZA} (${NICHE}) quedó PRIVADA, no pasó la revisión visual: ${MOTIVO:-ver log}"$'\n'"$(head -2 publish/youtube_result.txt 2>/dev/null || true)"$'\n\n'"${REV}" || true
+            echo "::warning title=Oddly no programado::${PIEZA} retenido en privado (${VID})"
+          elif [ "$PUBLISH" = "yes" ]; then
             npx --yes wrangler@4 r2 object get "$BUCKET/channel/auto2/best_hours.json" --file=best_hours.json --remote 2>/dev/null || true
             OCC=$(node pipeline/scheduled_times.mjs)
             SLOT=$(node pipeline/best_slot.mjs "$OCC")

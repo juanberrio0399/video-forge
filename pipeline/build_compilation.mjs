@@ -13,6 +13,7 @@ import { ffmpeg, ffprobeTexto, hasAudio, armarEntradas } from "../shared/ffmpeg.
 import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
 import { hookCardText, hookCardOn, hookCardFilter, hookCardHasNumber, hookCardLines, hookCardRepiteSubtitulo, hookCardSubtitleWait, hookCardManifestLine } from "./lib/hook_card.mjs";
+import { claveClip, leerUsados, elegir, registrar } from "./lib/clips_usados.mjs";
 
 const [niche, voicemapPath, timingPath, voicePath, outPath, format = "16:9"] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -93,44 +94,79 @@ function ff(args) {
   catch (e) { const err = (e.stderr ? e.stderr.toString() : "").trim().split("\n").filter(Boolean).slice(-3).join(" | "); throw new Error("ffmpeg: " + (err || (e.message || "").split("\n")[0])); }
 }
 
-// Fuentes LEGALES (licencia comercial). Cada una devuelve {url, source, license}.
-async function pexels(q) {
-  if (!PEXELS) return null;
-  try {
-    const orient = W >= H ? "landscape" : "portrait";
-    // size=large -> Full HD/4K (antes "medium" traia clips chicos que se agrandaban = borroso).
-    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=${orient}&size=large&per_page=15`, { headers: { Authorization: PEXELS } });
-    if (!r.ok) return null;
-    const j = await r.json();
-    for (const v of (j.videos || []).sort(() => Math.random() - 0.5)) {
-      const files = (v.video_files || []).filter((f) => f.file_type === "video/mp4" && f.width && f.height);
-      if (!files.length) continue;
-      // Elige el clip que CUBRE el frame (w>=W && h>=H) SIN upscale; el mas chico que cubra (menos downscale).
-      // Si ninguno cubre, el mas grande disponible (el menor upscale posible).
-      const cover = files.filter((f) => f.width >= W && f.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
-      const f = cover[0] || files.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      if (f) return { url: f.link, source: "pexels", license: "pexels" };
-    }
-  } catch {}
-  return null;
+// MEMORIA DE CLIPS USADOS (channel/auto2/clips_usados.json en R2, la baja el workflow). Sin ella
+// varios Shorts repetían los mismos clips. Si falta o está rota, arranca vacía: nunca tumba la producción.
+const USADOS_IN = process.env.CLIPS_USADOS || "clips_usados.json";
+const usados = (() => { try { return leerUsados(fs.readFileSync(USADOS_IN, "utf8")); } catch { return {}; } })();
+const enEsteVideo = new Set(); // clips que SÍ quedaron en el video (van a la memoria)
+const intentados = new Set();  // todo lo elegido en esta corrida, aunque falle la descarga (no se repite)
+const stats = { nuevos: 0, rechazados: 0, reusados: 0 };
+console.log(`Memoria de clips: ${Object.keys(usados).length} ya usados (${USADOS_IN}).`);
+
+// Fuentes LEGALES (licencia comercial). Cada una devuelve CANDIDATOS {id, text, url, source, license};
+// getClip elige con la memoria + el filtro (lib/clips_usados.mjs).
+async function pexelsPage(q, page) {
+  if (!PEXELS) return [];
+  const orient = W >= H ? "landscape" : "portrait";
+  // size=large -> Full HD/4K (antes "medium" traia clips chicos que se agrandaban = borroso).
+  const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=${orient}&size=large&per_page=15${page > 1 ? `&page=${page}` : ""}`, { headers: { Authorization: PEXELS } });
+  if (!r.ok) return [];
+  const j = await r.json();
+  const out = [];
+  for (const v of (j.videos || [])) {
+    const files = (v.video_files || []).filter((f) => f.file_type === "video/mp4" && f.width && f.height);
+    if (!files.length || v.id == null) continue;
+    // Elige el clip que CUBRE el frame (w>=W && h>=H) SIN upscale; el mas chico que cubra (menos downscale).
+    // Si ninguno cubre, el mas grande disponible (el menor upscale posible).
+    const cover = files.filter((f) => f.width >= W && f.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
+    const f = cover[0] || files.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    // text = slug de la página (p. ej. ".../video/hands-cutting-soap-123/"): es lo que describe el clip.
+    if (f && f.link) out.push({ id: v.id, text: v.url || "", url: f.link, source: "pexels", license: "pexels" });
+  }
+  return out;
 }
-async function pixabay(q) {
-  if (!PIXABAY) return null;
-  try {
-    const r = await fetch(`https://pixabay.com/api/videos/?key=${PIXABAY}&q=${encodeURIComponent(q)}&per_page=15`);
-    if (!r.ok) return null;
-    const j = await r.json();
-    for (const h of (j.hits || []).sort(() => Math.random() - 0.5)) {
-      const cands = ["large", "medium", "small"].map((k) => (h.videos || {})[k]).filter((v) => v && v.url && v.width && v.height);
-      if (!cands.length) continue;
-      const cover = cands.filter((v) => v.width >= W && v.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
-      const f = cover[0] || cands.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      if (f && f.url) return { url: f.url, source: "pixabay", license: "pixabay" };
-    }
-  } catch {}
-  return null;
+async function pixabayCands(q) {
+  if (!PIXABAY) return [];
+  // La URL lleva la llave (key=): nunca se imprime ni se guarda; a la memoria solo va fuente:id.
+  const r = await fetch(`https://pixabay.com/api/videos/?key=${PIXABAY}&q=${encodeURIComponent(q)}&per_page=15`);
+  if (!r.ok) return [];
+  const j = await r.json();
+  const cands = [];
+  for (const h of (j.hits || [])) {
+    const vs = ["large", "medium", "small"].map((k) => (h.videos || {})[k]).filter((v) => v && v.url && v.width && v.height);
+    if (!vs.length || h.id == null) continue;
+    const cover = vs.filter((v) => v.width >= W && v.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
+    const f = cover[0] || vs.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    if (f && f.url) cands.push({ id: h.id, text: h.tags || "", url: f.url, source: "pixabay", license: "pixabay" });
+  }
+  return cands;
 }
-async function getClip(q) { return (await pexels(q)) || (await pixabay(q)); }
+const seguro = (p) => p.catch(() => []); // una fuente caída no tumba el clip
+
+// Orden: clip NUEVO de Pexels (pág. 1, y una vez la pág. 2) -> clip NUEVO de Pixabay -> recién ahí
+// se reusa el que lleva más tiempo sin salir. Así la memoria nunca deja un beat sin clip.
+async function getClip(q) {
+  let rechazados = 0;
+  const probar = (cands, permitirReuso, minAfinidad = 0) => {
+    const r = elegir(cands, usados, intentados, q, { permitirReuso, minAfinidad });
+    rechazados = r.rechazados; // del último intento (que incluye a los anteriores al reusar)
+    return r.elegido;
+  };
+  // 1) nuevo Y del tema (con palabras de la consulta): pág. 1 -> pág. 2 -> Pixabay.
+  const p1 = await seguro(pexelsPage(q, 1));
+  let got = probar(p1, false, 1);
+  const p2 = !got && p1.length ? await seguro(pexelsPage(q, 2)) : [];
+  if (!got && p2.length) got = probar([...p1, ...p2], false, 1);
+  const px = !got ? await seguro(pixabayCands(q)) : [];
+  if (!got && px.length) got = probar([...p1, ...p2, ...px], false, 1);
+  // 2) respaldo: nuevo aunque no traiga palabras de la consulta; 3) último recurso: reusar el más viejo.
+  const todos = [...p1, ...p2, ...px];
+  if (!got) got = probar(todos, false, 0);
+  if (!got) got = probar(todos, true, 0);
+  stats.rechazados += rechazados;
+  if (got) intentados.add(claveClip(got.source, got.id));
+  return got;
+}
 
 // --- EFECTOS ASMR curados (Freesound, solo CC0 = uso comercial libre, sin atribución) ---
 // Garantiza los "sonidos de ASMR que se ven en redes" sin depender de que el clip de stock
@@ -318,20 +354,39 @@ async function makeClip(i) {
   }
   fs.rmSync(raw, { force: true });
   if (wait > 0) delayedSubs.push({ clip: i, wait, hidden: wait >= dur }); // hidden: el clip acaba antes
-  manifest.clips.push({ clip_id: `clip${i}`, source: got.source, license: got.license, url: got.url, query: q });
+  // El clip ya quedó en el video: cuenta para la memoria (y para no repetirlo en ESTE video).
+  const clip_key = claveClip(got.source, got.id);
+  enEsteVideo.add(clip_key);
+  if (got.reusado) stats.reusados++; else stats.nuevos++;
+  manifest.clips.push({ clip_id: `clip${i}`, source: got.source, license: got.license, url: got.url, query: q, clip_key, ...(got.reusado ? { reusado: true } : {}) });
   return { out, dur };
 }
 
-const parts = [], durs = [];
+const parts = [], durs = [], ids = [];
 for (let i = 0; i < beats.length; i++) {
   if (isShort && durs.reduce((a, b) => a + b, 0) > SHORT_CAP) { console.log(`  (short) tope de ${SHORT_CAP}s alcanzado, corto en ${durs.length} clips`); break; }
-  try { const r = await makeClip(i); if (r) { parts.push(path.resolve(r.out).replace(/\\/g, "/")); durs.push(r.dur); console.log(`  clip ${i} ${r.dur}s`); } }
+  try { const r = await makeClip(i); if (r) { parts.push(path.resolve(r.out).replace(/\\/g, "/")); durs.push(r.dur); ids.push(`clip${i}`); console.log(`  clip ${i} ${r.dur}s`); } }
   catch (e) { console.log(`  error clip ${i}: ${e.message}`); }
+}
+// Tiempo de cada clip en el video final (start y dur, en s), para que la revisión visual mire el centro real
+// de cada clip aunque duren distinto. Cada clip se traslapa TD con el siguiente (xfade).
+{
+  let acc = 0;
+  ids.forEach((id, k) => {
+    const c = manifest.clips.find((x) => x.clip_id === id);
+    if (c) { c.start = +acc.toFixed(2); c.dur = +(durs[k] - (k < durs.length - 1 ? TD : 0)).toFixed(2); }
+    acc += durs[k] - TD;
+  });
 }
 // La musica de fondo entra al manifiesto como un material mas (lib/musica.mjs): la puerta de
 // compliance revisa su licencia. Sin music.json queda "unknown" y la puerta bloquea.
 const usaMusica = profile.music > 0 && fs.existsSync("music.mp3");
 if (usaMusica) { const mu = entradaMusica("."); if (mu) manifest.clips.push(mu); }
+// Memoria actualizada (local). El workflow la mezcla con la de R2 (unir) y la sube a channel/auto2/.
+try { fs.writeFileSync("clips_usados_new.json", JSON.stringify(registrar(usados, [...enEsteVideo]))); }
+catch (e) { console.log("  (aviso) no pude escribir clips_usados_new.json: " + e.message); }
+console.log(`Clips: ${stats.nuevos} nuevos, ${stats.rechazados} rechazados por filtro, ${stats.reusados} reusados.`);
+if (stats.reusados) console.log(`::warning title=Oddly reusó clips::${stats.reusados} clip(s) reusado(s): no quedaban clips nuevos para alguna consulta.`);
 if (!parts.length) {
   // Se deja el manifiesto (sin transformación) para poder ver qué se intentó; la corrida para aquí.
   manifest.transform = banderas({ voz: 0, clips: 0, guion: false, camaSonido: false });
