@@ -3,7 +3,7 @@
 // SIN narración (sound-off first). Corto y agresivo (~22-26s). Solo imágenes con licencia libre.
 // Uso: node pipeline/data_shock_short.mjs [script.json] [out.mp4]   (music.mp3 opcional en cwd)
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg } from "../shared/ffmpeg.mjs";
 
 const [scriptPath = "script.json", outPath = "short.mp4"] = process.argv.slice(2);
 const W = 1080, H = 1920, FPS = 30;
@@ -49,7 +49,7 @@ function kbDim(imgPath, dur, idx) {
   const vf = `scale=${Math.round(W * 1.3)}:${Math.round(H * 1.3)}:force_original_aspect_ratio=increase,crop=${Math.round(W * 1.3)}:${Math.round(H * 1.3)},` +
     `zoompan=z=${z}:x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=${frames}:s=${W}x${H}:fps=${FPS},eq=brightness=-0.30:saturation=1.05:contrast=1.02,vignette=a=PI/5`;
   const s = `${work}/bg${idx}.mp4`;
-  execSync(`ffmpeg -y -loop 1 -i "${imgPath}" -t ${dur.toFixed(2)} -vf "${vf}" -an -r ${FPS} -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p "${s}"`, { stdio: "ignore" });
+  ffmpeg(["-loop", "1", "-i", imgPath, "-t", dur.toFixed(2), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", s], { stdio: "ignore" });
   return s;
 }
 
@@ -89,13 +89,13 @@ if (imgPaths.length) {
   // Unir sin recodificar es lo rápido; si un segmento quedó con parámetros distintos (p.ej. una imagen
   // rara de Wikimedia), -c copy falla y tumbaba el Short entero. Fallback: recodificar la unión.
   try {
-    execSync(`ffmpeg -y -f concat -safe 0 -i ${work}/bglist.txt -c copy "${bg}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "concat", "-safe", "0", "-i", `${work}/bglist.txt`, "-c", "copy", bg], { stdio: "ignore" });
   } catch {
     console.log("  concat -c copy falló; recodifico la unión de fondos");
-    execSync(`ffmpeg -y -f concat -safe 0 -i ${work}/bglist.txt -vf "scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1" -an -r ${FPS} -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "concat", "-safe", "0", "-i", `${work}/bglist.txt`, "-vf", `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1`, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
   }
 } else {
-  execSync(`ffmpeg -y -f lavfi -i color=c=0x0d1b2a:s=${W}x${H}:d=${total}:r=${FPS} -vf "vignette=a=PI/6" -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+  ffmpeg(["-f", "lavfi", "-i", `color=c=0x0d1b2a:s=${W}x${H}:d=${total}:r=${FPS}`, "-vf", "vignette=a=PI/6", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
 }
 
 // 3) Overlays: hook card (0-2.5s) + cada número+etiqueta en su ventana de tiempo, sobre el fondo.
@@ -119,9 +119,9 @@ facts.forEach((f, i) => {
 // 4) Música (o silencio) + render final.
 const hasMusic = fs.existsSync("music.mp3");
 if (hasMusic) {
-  execSync(`ffmpeg -y -i "${bg}" -stream_loop -1 -i music.mp3 -filter_complex "[0:v]format=yuv420p${ov}[v];[1:a]volume=0.5,afade=t=in:st=0:d=0.6,afade=t=out:st=${(total - 0.8)}:d=0.8[a]" -map "[v]" -map "[a]" -t ${total} -r ${FPS} -c:v libx264 -preset medium -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart "${outPath}"`, { stdio: "inherit" });
+  ffmpeg(["-i", bg, "-stream_loop", "-1", "-i", "music.mp3", "-filter_complex", `[0:v]format=yuv420p${ov}[v];[1:a]volume=0.5,afade=t=in:st=0:d=0.6,afade=t=out:st=${(total - 0.8)}:d=0.8[a]`, "-map", "[v]", "-map", "[a]", "-t", String(total), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", outPath], { stdio: "inherit" });
 } else {
-  execSync(`ffmpeg -y -i "${bg}" -f lavfi -i anullsrc=r=44100:cl=stereo -filter_complex "[0:v]format=yuv420p${ov}[v]" -map "[v]" -map 1:a -t ${total} -r ${FPS} -c:v libx264 -preset medium -crf 19 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest -movflags +faststart "${outPath}"`, { stdio: "inherit" });
+  ffmpeg(["-i", bg, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-filter_complex", `[0:v]format=yuv420p${ov}[v]`, "-map", "[v]", "-map", "1:a", "-t", String(total), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", outPath], { stdio: "inherit" });
 }
 
 // Paquete SEO + manifiesto

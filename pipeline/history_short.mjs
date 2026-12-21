@@ -8,7 +8,7 @@
 // Uso: node pipeline/history_short.mjs <script.json> <narration.mp3> <out.mp4>
 // Requiere en cwd: words.json (Whisper, opcional), music.mp3 (opcional).
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto, armarEntradas } from "../shared/ffmpeg.mjs";
 import { sourceWH, smartCropVf } from "./clip_frame.mjs";
 import { FOOTAGE_BAD } from "./footage_filter.mjs";
 
@@ -18,10 +18,9 @@ const script = JSON.parse(fs.readFileSync(scriptPath, "utf8"));
 const beats = (script.beats || []).filter((b) => b && b.query);
 const topic = script.topic || "";
 const work = "histwork"; fs.mkdirSync(work, { recursive: true });
-const sh = (c) => execSync(c, { stdio: ["ignore", "pipe", "pipe"] }).toString();
 const tf = (u, o = {}, ms = 60000) => fetch(u, { ...o, headers: { "user-agent": "video-forge/1.0 (educational; contact via youtube)", ...(o.headers || {}) }, signal: AbortSignal.timeout(ms) });
 
-const narrDur = parseFloat(sh(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${narrPath}"`).trim()) || 45;
+const narrDur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", narrPath], { stdio: ["ignore", "pipe", "pipe"] }).trim()) || 45;
 console.log(`Narracion: ${narrDur.toFixed(1)}s · beats: ${beats.length}`);
 
 const usedImg = new Set();   // titulos de imagen ya usados (dedup)
@@ -76,7 +75,7 @@ function kenBurns(imgPath, dur, idx) {
     `zoompan=z=${z}:x=${panX}:y='(ih-ih/zoom)/2':d=${frames}:s=${W}x${H}:fps=${FPS},` +
     `eq=contrast=1.06:saturation=1.06:brightness=0.01,unsharp=3:3:0.4,vignette=a=PI/8`;
   const seg = `${work}/seg${idx}.mp4`;
-  execSync(`ffmpeg -y -loop 1 -i "${imgPath}" -t ${dur.toFixed(2)} -vf "${vf}" -an -r ${FPS} -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+  ffmpeg(["-loop", "1", "-i", imgPath, "-t", dur.toFixed(2), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
   return seg;
 }
 
@@ -119,13 +118,13 @@ async function archiveVideo(query, dur, idx) {
       const r = await tf(`https://archive.org/download/${d.identifier}/${encodeURIComponent(f.name)}`, {}, 300000);
       if (!r.ok) continue;
       fs.writeFileSync(film, Buffer.from(await r.arrayBuffer()));
-      const fdur = parseFloat(sh(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${film}"`).trim()) || 0;
+      const fdur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film], { stdio: ["ignore", "pipe", "pipe"] }).trim()) || 0;
       if (fdur < 2) continue;
       const start = fdur > dur + 1 ? Math.min(fdur * 0.25, fdur - dur - 0.3) : 0;
       const { w: sw, h: sh2 } = sourceWH(film);
       const vf = smartCropVf(W, H, sw, sh2, 0.5, "eq=contrast=1.07:saturation=1.05,unsharp=3:3:0.3");
       const seg = `${work}/seg${idx}.mp4`;
-      execSync(`ffmpeg -y -stream_loop -1 -ss ${start.toFixed(2)} -i "${film}" -t ${dur.toFixed(2)} -vf "${vf}" -an -r ${FPS} -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+      ffmpeg(["-stream_loop", "-1", "-ss", start.toFixed(2), "-i", film, "-t", dur.toFixed(2), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
       const title = (Array.isArray(d.title) ? d.title[0] : d.title) || query;
       const creator = (Array.isArray(d.creator) ? d.creator[0] : d.creator) || "Internet Archive";
       return { seg, cred: `${title} — ${creator} · https://archive.org/details/${d.identifier} · ${lic.toUpperCase()}`, license: lic, page: `https://archive.org/details/${d.identifier}` };
@@ -138,9 +137,9 @@ async function archiveVideo(query, dur, idx) {
 function fallbackSegment(dur, idx) {
   const seg = `${work}/seg${idx}.mp4`;
   try {
-    execSync(`ffmpeg -y -f lavfi -i "gradients=s=${W}x${H}:c0=0x0b1a33:c1=0x020509:d=${dur.toFixed(2)}:speed=0.01" -t ${dur.toFixed(2)} -vf "vignette=a=PI/7,noise=alls=5:allf=t" -r ${FPS} -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "lavfi", "-i", `gradients=s=${W}x${H}:c0=0x0b1a33:c1=0x020509:d=${dur.toFixed(2)}:speed=0.01`, "-t", dur.toFixed(2), "-vf", "vignette=a=PI/7,noise=alls=5:allf=t", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
   } catch {
-    execSync(`ffmpeg -y -f lavfi -i "color=c=0x0b1a33:s=${W}x${H}:d=${dur.toFixed(2)}" -vf "vignette" -r ${FPS} -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p "${seg}"`, { stdio: "ignore" });
+    ffmpeg(["-f", "lavfi", "-i", `color=c=0x0b1a33:s=${W}x${H}:d=${dur.toFixed(2)}`, "-vf", "vignette", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", seg], { stdio: "ignore" });
   }
   return seg;
 }
@@ -192,9 +191,9 @@ while (built.length < beats.length) built.push(built[built.length % built.length
 // Concatenar con xfade -> fondo del largo de la narracion.
 const bg = `${work}/bg.mp4`;
 if (built.length === 1) {
-  execSync(`ffmpeg -y -stream_loop -1 -i "${built[0].seg}" -t ${narrDur.toFixed(2)} -r ${FPS} -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+  ffmpeg(["-stream_loop", "-1", "-i", built[0].seg, "-t", narrDur.toFixed(2), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
 } else {
-  const inputs = built.map((p) => `-i "${p.seg}"`).join(" ");
+  const inputs = armarEntradas(built.map((p) => p.seg));
   const TR = ["fade", "fadeblack", "wipeleft", "fade", "smoothleft"];
   let filter = "", acc = "[0:v]", accLen = segDur;
   for (let i = 1; i < built.length; i++) {
@@ -203,7 +202,7 @@ if (built.length === 1) {
     acc = `[v${i}]`; accLen = +(accLen + segDur - TD).toFixed(3);
   }
   filter = filter.replace(/;$/, "");
-  execSync(`ffmpeg -y ${inputs} -filter_complex "${filter}" -map "${acc}" -t ${narrDur.toFixed(2)} -r ${FPS} -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+  ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-t", narrDur.toFixed(2), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
 }
 
 // Subtitulos KARAOKE desde words.json (Whisper). Fallback: frases de los beats.
@@ -251,15 +250,14 @@ console.log(`Hook card: "${hookCard}"${HOOKFONT ? "" : " (⚠️ sin fuente, sin
 // Mezcla final: fondo + hook + subtitulos quemados + narracion + musica con ducking (asplit: la voz no se puede reusar).
 const hasMusic = fs.existsSync("music.mp3");
 if (hasMusic) {
-  execSync(`ffmpeg -y -i "${bg}" -i "${narrPath}" -stream_loop -1 -i music.mp3 ` +
-    `-filter_complex "[0:v]subtitles=captions.ass${hookVf}[v];` +
+  const fcMezcla = `[0:v]subtitles=captions.ass${hookVf}[v];` +
     `[2:a]volume=0.28,afade=t=in:st=0:d=0.8[mus];` +
     `[1:a]loudnorm=I=-14:TP=-1.5,asplit=2[nar1][nar2];` +
     `[mus][nar1]sidechaincompress=threshold=0.03:ratio=9:attack=12:release=280[mduck];` +
-    `[nar2][mduck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]" ` +
-    `-map "[v]" -map "[a]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart "${outPath}"`, { stdio: "inherit" });
+    `[nar2][mduck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`;
+  ffmpeg(["-i", bg, "-i", narrPath, "-stream_loop", "-1", "-i", "music.mp3", "-filter_complex", fcMezcla, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", outPath], { stdio: "inherit" });
 } else {
-  execSync(`ffmpeg -y -i "${bg}" -i "${narrPath}" -filter_complex "[0:v]subtitles=captions.ass${hookVf}[v];[1:a]loudnorm=I=-14:TP=-1.5[a]" -map "[v]" -map "[a]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart "${outPath}"`, { stdio: "inherit" });
+  ffmpeg(["-i", bg, "-i", narrPath, "-filter_complex", `[0:v]subtitles=captions.ass${hookVf}[v];[1:a]loudnorm=I=-14:TP=-1.5[a]`, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", outPath], { stdio: "inherit" });
 }
 
 // Paquete SEO + manifiesto de compliance (footage con licencia/atribucion).

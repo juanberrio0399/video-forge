@@ -3,6 +3,8 @@
 // Uso: node pipeline/youtube_schedule.mjs <VIDEO_ID> <PUBLISH_AT_ISO_UTC>
 import fs from "node:fs";
 
+// Ensayo (produce_oddly ensayo=yes): no se programa nada.
+if (process.env.ENSAYO === "yes") { console.log("youtube_schedule: ENSAYO=yes; no programo nada."); process.exit(0); }
 const [videoId, publishAt] = process.argv.slice(2);
 const { YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN } = process.env;
 if (!videoId || !publishAt) { console.error("Falta VIDEO_ID o PUBLISH_AT"); process.exit(1); }

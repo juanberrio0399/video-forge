@@ -34,7 +34,7 @@ flowchart TD
   subgraph prod["produce_oddly.yml (por pieza)"]
     g["compilation_script.mjs<br/>guion (puro = sin voz / narrado)"] --> v["voz Kokoro (si es narrado)"]
     v --> lib["baja la biblioteca ASMR curada (R2)"]
-    lib --> asm["build_compilation.mjs<br/>clips legales (Pexels/Pixabay)<br/>+ mezcla de sonido por nicho<br/>+ grade cine"]
+    lib --> asm["build_compilation.mjs<br/>clips legales (Pexels/Pixabay)<br/>+ mezcla de sonido por nicho<br/>+ grade cine<br/>+ tarjeta de gancho 0-2,5 s<br/>(apagada en el brazo sensorial)<br/>en 9:16 los subtítulos esperan"]
     asm --> gate{"compliance_check.mjs<br/>solo fuentes con licencia"}
     gate -- falla --> block["NO publica (avisa)"]
     gate -- ok --> up["sube a YT2 (privado)"]

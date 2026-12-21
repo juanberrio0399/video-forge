@@ -4,7 +4,7 @@
 //
 // Uso: node pipeline/fetch_broll.mjs <timing.json> [outDir=broll] [maxSeconds]
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg } from "../shared/ffmpeg.mjs";
 
 const [timingPath, outDir = "broll", maxSecondsArg] = process.argv.slice(2);
 const KEY = process.env.PEXELS_API_KEY;
@@ -67,10 +67,10 @@ for (let i = 0; i < cues.length; i++) {
     await download(link, raw);
     const out = `${outDir}/clip${i}.mp4`;
     // loop/recorta al largo exacto, escala+crop a 1920x1080, baja brillo/saturacion, sin audio
-    execSync(
-      `ffmpeg -y -stream_loop -1 -i "${raw}" -t ${dur} ` +
-      `-vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,eq=brightness=-0.18:saturation=0.85,gblur=sigma=1.2" ` +
-      `-an -r 30 -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`,
+    ffmpeg(
+      ["-stream_loop", "-1", "-i", raw, "-t", String(dur),
+        "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,eq=brightness=-0.18:saturation=0.85,gblur=sigma=1.2",
+        "-an", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out],
       { stdio: "ignore" }
     );
     fs.rmSync(raw, { force: true });

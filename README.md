@@ -37,8 +37,8 @@ flowchart LR
 Here's the Oddly Loop cycle, the one that runs without me:
 
 1. **Decide.** `brain_live.yml` runs every 2 hours. It reads what the system already knows from R2, checks decisions whose deadline passed against their own criterion (`pipeline/lib/ledger.mjs`), and builds today's and tomorrow's plan with `pipeline/lib/lineup.mjs`. If the numbers say volume won't reach the goal, it asks for a different format, not more videos.
-2. **Produce.** `produce_oddly.yml` writes the script (`compilation_script.mjs`, through `pipeline/llm.mjs`: Gemini first, then Groq, OpenRouter, Workers AI, Cerebras and SambaNova as fallbacks), generates the voice with Kokoro when the variant is narrated, pulls the ASMR sound library from R2 and assembles with `build_compilation.mjs`: Pexels/Pixabay clips, per-niche sound mix, a LUT grade and captions.
-3. **Check licenses.** `compliance_check.mjs` is a hard gate. If a clip isn't on the allowlist in `channel/auto2/sources.seed.json`, nothing gets published and I get an alert.
+2. **Produce.** `produce_oddly.yml` writes the script (`compilation_script.mjs`, through `pipeline/llm.mjs`: Gemini first, then Groq, OpenRouter, Workers AI, Cerebras and SambaNova as fallbacks), generates the voice with Kokoro when the variant is narrated, pulls the ASMR sound library from R2 and assembles with `build_compilation.mjs`: Pexels/Pixabay clips, per-niche sound mix, a LUT grade and captions. The piece opens with a large hook card (0–2.5 s) and, in vertical format, captions wait until it is gone; there is no card in the `sensory` arm of the hook experiment, or when no whole phrase fits. The narrated script only learns from a hook or format that is over-represented among the channel's outliers (lift ≥ 1.3, n ≥ 3, from `channel/auto2/scores.json`; `pipeline/oddly_learn.mjs`). Clips don't repeat between videos: a memory of used clips (`channel/auto2/clips_usados.json` in R2, only `source:id` + date) is read before assembling and updated after the upload.
+3. **Check licenses.** `compliance_check.mjs` is a hard gate. If a clip isn't on the allowlist in `channel/auto2/sources.seed.json`, nothing gets published and I get an alert. Then a visual QA runs (duration, silent audio, black segments, 5 frames reviewed by Gemini): if it fails, the video is uploaded private, not scheduled, and I get an alert with the reason. `produce_oddly.yml` takes an optional `qa_min_duration` input (seconds) to override the minimum length, e.g. to force a failure in tests.
 4. **Upload and schedule.** `youtube_upload.mjs` uploads **private** with the `YT2_*` credentials and declares `containsSyntheticMedia: true`. `best_slot.mjs` picks the next free slot from `best_hours.json` (the hours that perform best on the channel's own data), max 2 per hour.
 5. **Measure.** `report_auto2.yml` (every 2 h) and the daily chain (`weekly_stats` → `channel_brain` → `episodes` → `hypotheses` → `retention` → `monetization_report` → `hooks` → `alerts`) write metrics to R2. That's what the brain reads in step 1 and what the Mini App shows.
 
@@ -92,9 +92,9 @@ You'll need the secrets listed in [docs/OPERACION.md](docs/OPERACION.md#secretos
 | `.github/workflows/` | 84 workflows, one per step; they chain through `workflow_dispatch` using the PAT. |
 | `bot/` | Cloudflare Worker: `/api/*`, the Telegram Mini App (`/os`, `/cerebro`) and the 30-minute cron that makes up for skipped GitHub crons. |
 | `radar-bot/` | Separate Worker: Radar's Mini App (run → review → merge PRs). |
-| `shared/` | UI pieces shared by the bots (shell, tokens, the unified "today" view). |
+| `shared/` | UI pieces shared by the bots (shell, tokens, the unified "today" view), and `ffmpeg.mjs`, the helper `pipeline/` uses to call ffmpeg/ffprobe without a shell. |
 | `channel/`, `channel/auto2/` | Seeds for The Data Lens and Oddly Loop (cadence, source allowlist, niches, branding). Live state lives in R2. |
-| `tests/` | vitest suites over `pipeline/lib/`, the OS contract and the workflows' bash. |
+| `tests/` | vitest suites over `pipeline/lib/`, the OS contract and the workflows' bash, plus the `sin_shell.test.mjs` guard that fails if shell-built ffmpeg commands come back. |
 | `clipper/` | Local (not cloud) clipper for CC-BY videos. **Off since 2026-10-24**: its license filter let third-party footage through. |
 | `skills/` | Craft notes per area (script, voice, SEO, Shorts, monetization) that feed the prompts. |
 | `projects/`, `index.html`, `meta.json`, `hyperframes.json` | HyperFrames composition for the main channel (HTML → MP4). |

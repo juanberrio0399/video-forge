@@ -9,7 +9,7 @@
 // Uso: node pipeline/clip_pd_short.mjs "<título>" <categoria> <out.mp4>
 // Env: GEMINI_API_KEY(,2). music.mp3 opcional en el cwd.
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto } from "../shared/ffmpeg.mjs";
 import { sourceWH, smartCropVf, finishClip } from "./clip_frame.mjs";
 import { entradaMusica } from "./lib/musica.mjs";
 // Un clip ajeno recortado (1 clip, sin voz, sin guion, sin cama) NO es transformador: la puerta
@@ -23,7 +23,6 @@ const W = 1080, H = 1920, CLIP = 35;
 const tf = (u, o = {}, ms = 60000) => fetch(u, { ...o, signal: AbortSignal.timeout(ms) });
 const work = "clipwork"; fs.mkdirSync(work, { recursive: true });
 const FONT = ["/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"].find((f) => fs.existsSync(f)) || "";
-const sh = (c) => execSync(c, { stdio: ["ignore", "pipe", "pipe"] }).toString();
 
 // 1) Resolver el item en Archive.org (por título, mediatype movies, preferir 1080p).
 console.log(`Buscando "${title}" en Archive.org…`);
@@ -51,7 +50,7 @@ console.log("Descargando el film…");
 const r = await tf(mp4url, {}, 600000);
 if (!r.ok) { console.error("descarga falló " + r.status); process.exit(1); }
 fs.writeFileSync(film, Buffer.from(await r.arrayBuffer()));
-const dur = parseFloat(sh(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${film}"`).trim()) || 0;
+const dur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film], { stdio: ["ignore", "pipe", "pipe"] }).trim()) || 0;
 if (dur < 60) { console.error("film muy corto/ilegible"); process.exit(1); }
 console.log(`Duración: ${Math.round(dur / 60)} min`);
 
@@ -61,7 +60,7 @@ const thumbs = [];
 for (let i = 0; i < N; i++) {
   const t = Math.round(a0 + i * step);
   const p = `${work}/th${i}.jpg`;
-  try { execSync(`ffmpeg -y -ss ${t} -i "${film}" -frames:v 1 -vf "scale=320:-1" "${p}"`, { stdio: "ignore" }); if (fs.existsSync(p)) thumbs.push({ t, p }); } catch {}
+  try { ffmpeg(["-ss", String(t), "-i", film, "-frames:v", "1", "-vf", "scale=320:-1", p], { stdio: "ignore" }); if (fs.existsSync(p)) thumbs.push({ t, p }); } catch {}
 }
 if (!thumbs.length) { console.error("no pude sacar miniaturas"); process.exit(1); }
 
@@ -96,7 +95,7 @@ const vf = smartCropVf(W, H, srcW, srcH, sx, "eq=contrast=1.07:saturation=1.06:b
 const pre = Math.max(0, start - 3), fine = (start - pre).toFixed(2);
 const raw = `${work}/raw.mp4`;
 // Corte conservando el audio original si existe (sin -an); si es mudo, no habrá pista.
-execSync(`ffmpeg -y -ss ${pre} -i "${film}" -ss ${fine} -t ${CLIP} -vf "${vf}" -r 30 -c:v libx264 -preset medium -crf 19 -pix_fmt yuv420p -profile:v high -c:a aac -b:a 160k "${raw}"`, { stdio: "inherit" });
+ffmpeg(["-ss", String(pre), "-i", film, "-ss", String(fine), "-t", String(CLIP), "-vf", vf, "-r", "30", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-profile:v", "high", "-c:a", "aac", "-b:a", "160k", raw], { stdio: "inherit" });
 const hadAudio = finishClip(raw, outPath);
 console.log("audio original: " + (hadAudio ? "sí" : "no (solo música)"));
 

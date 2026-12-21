@@ -9,6 +9,12 @@ MSG="${1:-}"
 FILE="${2:-}"
 MARKUP="${3:-}"   # opcional: JSON de inline_keyboard (botones de aprobacion)
 
+# Ensayo (produce_oddly ensayo=yes): no sale ningun mensaje.
+if [ "${ENSAYO:-no}" = "yes" ]; then
+  echo "notify_telegram: ENSAYO=yes; no envio el mensaje."
+  exit 0
+fi
+
 if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
   echo "notify_telegram: sin TELEGRAM_BOT_TOKEN/CHAT_ID; salto notificacion."
   exit 0

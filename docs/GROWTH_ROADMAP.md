@@ -19,6 +19,7 @@ Investigación semanal (GitHub Actions + Gemini con búsqueda): tendencias, comp
 ## Fase 2 — Score universal y matriz de outliers (hecho)
 - `lib/video_score.mjs` + `video_scores.mjs` (en `episodes.yml`): score 0-100 por video (rendimiento vs baseline + retención/hook + engagement, ponderado por confianza) → veredicto **SCALE / ITERATE / TEST_AGAIN / STOP**.
 - **Outliers propios** (`findOutliers`): maduros con vistas suficientes que superan la mediana → extrae patrón (hook/formato) → sugiere experimento. R2: `channel/scores.json` + `channel/auto2/scores.json`.
+- **El guion de Oddly aprende de ahí** (`oddly_learn.mjs`, variable `ODDLY_LEARN` en `produce_oddly.yml`): solo de un patrón con lift ≥ 1,3 y n ≥ 3 en `channel/auto2/scores.json`; sin patrón, prompt base. Antes imitaba el top 5 por vistas/día.
 
 ## Fase 3 — A/B sistemático y banco de creativos (hecho)
 - **Banco de creativos** (`lib/creative_bank.mjs`): ideas/hooks/títulos con estado (BACKLOG→TESTING→WINNER/KILLED) y prioridad `IMPACTO × PROBABILIDAD × VELOCIDAD ÷ COSTE` → P0/P1/P2/P3/KILL. Se auto-siembra desde los outliers de Fase 2. R2: `channel/brain/creative_bank.json`.

@@ -7,7 +7,7 @@
 //   style: logo (default) | broll | animation
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { ffmpeg, armarEntradas } from "../shared/ffmpeg.mjs";
 
 const [beatsPath, outHtml, audioFile = "short.mp3", style = "logo", bgQueriesArg = ""] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -62,13 +62,13 @@ async function buildBg() {
       if (link) {
         const raw = `short_raw${i}.mp4`;
         await dl(link, raw);
-        execSync(`ffmpeg -y -stream_loop -1 -i "${raw}" -t ${dur} -vf "scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},${GRADE}" -an -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore" });
+        ffmpeg(["-stream_loop", "-1", "-i", raw, "-t", String(dur), "-vf", `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},${GRADE}`, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore" });
         fs.rmSync(raw, { force: true });
       } else {
         const img = `short_img${i}.jpg`;
         await aiImage(q, img, 500 + i);
         const frames = Math.round(dur * FPS);
-        execSync(`ffmpeg -y -loop 1 -i "${img}" -t ${dur} -vf "scale=${Math.round(W * 1.3)}:${Math.round(H * 1.3)},zoompan=z='min(zoom+0.001,1.3)':d=${frames}:s=${W}x${H}:fps=${FPS},${GRADE}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore" });
+        ffmpeg(["-loop", "1", "-i", img, "-t", String(dur), "-vf", `scale=${Math.round(W * 1.3)}:${Math.round(H * 1.3)},zoompan=z='min(zoom+0.001,1.3)':d=${frames}:s=${W}x${H}:fps=${FPS},${GRADE}`, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore" });
       }
       parts.push({ file: path.resolve(out).replace(/\\/g, "/"), dur });
     } catch (e) { console.error("seg", i, e.message); }
@@ -76,10 +76,10 @@ async function buildBg() {
   if (!parts.length) return null;
   const bg = "short_bg.mp4";
   if (parts.length === 1) {
-    execSync(`ffmpeg -y -i "${parts[0].file}" -t ${f2(total)} -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+    ffmpeg(["-i", parts[0].file, "-t", f2(total), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
   } else {
     const TD = 0.3, TR = ["fade", "fade", "fadeblack"];
-    const inputs = parts.map((p) => `-i "${p.file}"`).join(" ");
+    const inputs = armarEntradas(parts.map((p) => p.file));
     let filter = "", acc = "[0:v]", accLen = parts[0].dur;
     for (let i = 1; i < parts.length; i++) {
       const off = +(accLen - TD).toFixed(3);
@@ -87,11 +87,11 @@ async function buildBg() {
       acc = `[v${i}]`; accLen = +(accLen + parts[i].dur - TD).toFixed(3);
     }
     filter = filter.replace(/;$/, "");
-    execSync(`ffmpeg -y ${inputs} -filter_complex "${filter}" -map "${acc}" -t ${f2(total)} -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${bg}"`, { stdio: "ignore" });
+    ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-t", f2(total), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", bg], { stdio: "ignore" });
   }
   // Pista de audio en silencio (HyperFrames exige audio en el clip de video).
   try {
-    execSync(`ffmpeg -y -i "${bg}" -f lavfi -t ${f2(total)} -i anullsrc=r=44100:cl=stereo -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -shortest short_bg_a.mp4`, { stdio: "ignore" });
+    ffmpeg(["-i", bg, "-f", "lavfi", "-t", f2(total), "-i", "anullsrc=r=44100:cl=stereo", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", "short_bg_a.mp4"], { stdio: "ignore" });
     fs.rmSync(bg, { force: true }); fs.renameSync("short_bg_a.mp4", bg);
   } catch (e) { console.error("silent audio:", e.message); }
   return bg;
@@ -101,7 +101,7 @@ async function buildBg() {
 function amplitudeEnvelope() {
   // RMS por ventana de 0.1s (10 muestras/seg) con ffmpeg astats.
   try {
-    execSync(`ffmpeg -y -i "${audioFile}" -af "asetnsamples=4410:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=amp.txt" -f null - `, { stdio: "ignore" });
+    ffmpeg(["-i", audioFile, "-af", "asetnsamples=4410:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=amp.txt", "-f", "null", "-"], { stdio: "ignore" });
     const txt = fs.readFileSync("amp.txt", "utf8");
     // Captura cada RMS_level (incluye "-inf" en silencios -> amplitud 0, sin desalinear).
     const lin = [...txt.matchAll(/RMS_level=(\S+)/g)].map((m) => {

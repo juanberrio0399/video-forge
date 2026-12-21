@@ -5,7 +5,7 @@
 // Uso: node pipeline/clip_wikimedia_short.mjs "<tema>" <categoria> <out.mp4>
 // Env: GEMINI_API_KEY(,2). music.mp3 opcional.
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto } from "../shared/ffmpeg.mjs";
 import { sourceWH, smartCropVf, finishClip } from "./clip_frame.mjs";
 import { entradaMusica } from "./lib/musica.mjs";
 // Un clip ajeno recortado (1 clip, sin voz, sin guion, sin cama) NO es transformador: la puerta
@@ -18,7 +18,6 @@ const KEYS = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY2].filter(Bo
 const W = 1080, H = 1920, CLIP = 32;
 const tf = (u, o = {}, ms = 60000) => fetch(u, { ...o, headers: { "user-agent": "video-forge/1.0 (educational)", ...(o.headers || {}) }, signal: AbortSignal.timeout(ms) });
 const work = "clipwork"; fs.mkdirSync(work, { recursive: true });
-const sh = (c) => execSync(c, { stdio: ["ignore", "pipe", "pipe"] }).toString();
 const strip = (s) => (s || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
 // 1) Buscar videos + su licencia/atribución.
@@ -48,12 +47,12 @@ const film = `${work}/film`;
 const r = await tf(src.url, {}, 600000);
 if (!r.ok) { console.error("descarga falló " + r.status); process.exit(1); }
 fs.writeFileSync(film, Buffer.from(await r.arrayBuffer()));
-const dur = parseFloat(sh(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${film}"`).trim()) || 0;
+const dur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film], { stdio: ["ignore", "pipe", "pipe"] }).trim()) || 0;
 if (dur < 6) { console.error("video muy corto"); process.exit(1); }
 
 // 3) Miniaturas + IA (adaptativo a la duración).
 const a0 = dur * 0.06, a1 = Math.max(a0 + 1, dur * 0.9), N = Math.min(14, Math.max(3, Math.floor(dur / 4))), step = (a1 - a0) / N, thumbs = [];
-for (let i = 0; i < N; i++) { const t = Math.round(a0 + i * step), p = `${work}/th${i}.jpg`; try { execSync(`ffmpeg -y -ss ${t} -i "${film}" -frames:v 1 -vf "scale=320:-1" "${p}"`, { stdio: "ignore" }); if (fs.existsSync(p)) thumbs.push({ t, p }); } catch {} }
+for (let i = 0; i < N; i++) { const t = Math.round(a0 + i * step), p = `${work}/th${i}.jpg`; try { ffmpeg(["-ss", String(t), "-i", film, "-frames:v", "1", "-vf", "scale=320:-1", p], { stdio: "ignore" }); if (fs.existsSync(p)) thumbs.push({ t, p }); } catch {} }
 async function pick() {
   if (!KEYS.length || !thumbs.length) return null;
   const parts = [{ text: `Editor de SHORTS virales. Miniaturas del video "${src.title}" (tema: ${topic}) con timestamp (s). Elige el momento MÁS impactante/viral. Devuelve SOLO JSON: {"start": <s, menos 3>, "title": "título EN inglés de alto CTR (<=60)", "subject_x": <0.0 a 1.0: posición horizontal del sujeto principal>}.` }];
@@ -71,7 +70,7 @@ const sx = isFinite(+mo.subject_x) ? +mo.subject_x : 0.5;
 const vf = smartCropVf(W, H, srcW, srcH, sx, "eq=contrast=1.06:saturation=1.06");
 const pre = Math.max(0, start - 3), fine = (start - pre).toFixed(2), raw = `${work}/raw.mp4`;
 // Corte conservando el AUDIO ORIGINAL del video (sin -an).
-execSync(`ffmpeg -y -ss ${pre} -i "${film}" -ss ${fine} -t ${clipLen} -vf "${vf}" -r 30 -c:v libx264 -preset medium -crf 19 -pix_fmt yuv420p -profile:v high -c:a aac -b:a 160k "${raw}"`, { stdio: "inherit" });
+ffmpeg(["-ss", String(pre), "-i", film, "-ss", String(fine), "-t", String(clipLen), "-vf", vf, "-r", "30", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-profile:v", "high", "-c:a", "aac", "-b:a", "160k", raw], { stdio: "inherit" });
 // AUDIO ORIGINAL protagonista + música muy suave de fondo (o música si el video no tiene audio).
 const hadAudio = finishClip(raw, outPath);
 console.log("audio original: " + (hadAudio ? "sí" : "no (solo música)"));

@@ -5,7 +5,7 @@
 // Uso: node pipeline/space_sleep_tts.mjs <narration.txt> <out.mp3> [voz]
 // Env: GEMINI_API_KEY(,2). Voz recomendada: Charon (calmado).
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, ffprobeTexto } from "../shared/ffmpeg.mjs";
 
 const [textFile, outMp3 = "narration.mp3", voice = "Charon"] = process.argv.slice(2);
 const KEYS = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY2].filter(Boolean);
@@ -59,7 +59,7 @@ for (let i = 0; i < chunks.length; i++) {
   rate = res.rate;
   const pcm = `${work}/p${i}.pcm`; fs.writeFileSync(pcm, Buffer.from(res.b64, "base64"));
   const wav = `${work}/p${i}.wav`;
-  execSync(`ffmpeg -y -f s16le -ar ${rate} -ac 1 -i "${pcm}" -c:a pcm_s16le "${wav}"`, { stdio: "ignore" });
+  ffmpeg(["-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", pcm, "-c:a", "pcm_s16le", wav], { stdio: "ignore" });
   fs.rmSync(pcm, { force: true });
   parts.push(wav);
   console.log(`  trozo ${i + 1}/${chunks.length} ✓`);
@@ -68,11 +68,11 @@ if (!parts.length) { console.error("Ningún trozo de TTS salió -> aborto"); pro
 
 // Silencio de 0.8s entre partes (respiración natural de sueño).
 const sil = `${work}/sil.wav`;
-execSync(`ffmpeg -y -f lavfi -i "anullsrc=r=${rate}:cl=mono" -t 0.8 -c:a pcm_s16le "${sil}"`, { stdio: "ignore" });
+ffmpeg(["-f", "lavfi", "-i", `anullsrc=r=${rate}:cl=mono`, "-t", "0.8", "-c:a", "pcm_s16le", sil], { stdio: "ignore" });
 const lines = [];
 parts.forEach((p, i) => { if (i) lines.push(`file '${abs(sil)}'`); lines.push(`file '${abs(p)}'`); });
 const listFile = `${work}/list.txt`;
 fs.writeFileSync(listFile, lines.join("\n"));
-execSync(`ffmpeg -y -f concat -safe 0 -i "${listFile}" -af "loudnorm=I=-16:TP=-1.5" -c:a libmp3lame -b:a 192k "${outMp3}"`, { stdio: "inherit" });
-const dur = parseFloat(execSync(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${outMp3}"`).toString().trim()) || 0;
+ffmpeg(["-f", "concat", "-safe", "0", "-i", listFile, "-af", "loudnorm=I=-16:TP=-1.5", "-c:a", "libmp3lame", "-b:a", "192k", outMp3], { stdio: "inherit" });
+const dur = parseFloat(ffprobeTexto(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", outMp3]).trim()) || 0;
 console.log(`Narración larga lista -> ${outMp3} · ${parts.length}/${chunks.length} partes · ${dur.toFixed(0)}s`);
