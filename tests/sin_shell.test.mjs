@@ -10,20 +10,24 @@ import { fileURLToPath } from "node:url";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function archivos(dir) {
+function archivos(dir, extension) {
   const salida = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) { if (e.name !== "node_modules") salida.push(...archivos(p)); }
-    else if (/\.(mjs|cjs|js)$/.test(e.name)) salida.push(p);
+    if (e.isDirectory()) { if (e.name !== "node_modules") salida.push(...archivos(p, extension)); }
+    else if (extension.test(e.name)) salida.push(p);
   }
   return salida;
 }
 const rel = (p) => path.relative(RAIZ, p).replace(/\\/g, "/");
-const codigo = [...archivos(path.join(RAIZ, "pipeline")), ...archivos(path.join(RAIZ, "shared"))];
+const codigo = [
+  ...archivos(path.join(RAIZ, "pipeline"), /\.(mjs|cjs|js)$/),
+  ...archivos(path.join(RAIZ, "shared"), /\.(mjs|cjs|js)$/),
+];
+const python = archivos(path.join(RAIZ, "pipeline"), /\.py$/);
 // Se leen una sola vez al cargar: dentro de un test, con la suite completa en paralelo, el disco
 // lento agotaba el tiempo de 5 s.
-const texto = new Map(codigo.map((f) => [f, fs.readFileSync(f, "utf8")]));
+const texto = new Map([...codigo, ...python].map((f) => [f, fs.readFileSync(f, "utf8")]));
 
 // Unicas excepciones: archivos que aun usan execSync, con el motivo.
 const EXCEPCIONES = {
@@ -60,6 +64,12 @@ describe("candado: nada de shell en pipeline/ ni shared/", () => {
 
   it("no queda un comando de ffmpeg/ffprobe escrito como texto", () => {
     const malos = codigo.filter((f) => /[`"']\s*(ffmpeg|ffprobe)\s+-/.test(texto.get(f))).map(rel);
+    expect(malos).toEqual([]);
+  });
+
+  it("los .py de pipeline/ no pasan comandos por la shell", () => {
+    expect(python.length).toBeGreaterThan(0);
+    const malos = python.filter((f) => /\bos\.(system|popen)\(|shell\s*=\s*True/.test(texto.get(f))).map(rel);
     expect(malos).toEqual([]);
   });
 

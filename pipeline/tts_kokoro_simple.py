@@ -4,7 +4,7 @@
 #
 # Uso: python pipeline/tts_kokoro_simple.py <texto.txt> <salida.mp3> [speed]
 # Env: KVOICE (voz Kokoro, default af_heart = cálida). Requiere kokoro-v1.0.onnx + voices-v1.0.bin en cwd.
-import sys, os, re
+import sys, os, re, subprocess
 import numpy as np
 import soundfile as sf
 from kokoro_onnx import Kokoro
@@ -44,7 +44,11 @@ if not parts:
 audio = np.concatenate(parts)
 sf.write("kok_raw.wav", audio, SR)
 # loudnorm calmado + a mp3
-rc = os.system(f'ffmpeg -y -i kok_raw.wav -af "loudnorm=I=-16:TP=-1.5:LRA=11" -c:a libmp3lame -b:a 192k "{out_mp3}"')
+try:
+    rc = subprocess.run(["ffmpeg", "-y", "-i", "kok_raw.wav", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+                         "-c:a", "libmp3lame", "-b:a", "192k", out_mp3]).returncode
+except FileNotFoundError:
+    print("ffmpeg no está instalado"); sys.exit(1)
 if rc != 0 or not os.path.exists(out_mp3):
     print("ffmpeg falló al exportar mp3"); sys.exit(1)
 print("audio ->", out_mp3)

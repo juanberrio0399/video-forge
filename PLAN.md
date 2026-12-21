@@ -1,6 +1,6 @@
 # Plan — video-forge
 
-Actualizado: 2026-12-11 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
+Actualizado: 2026-12-21 · Estado: **activo** (Oddly Loop) · **en pausa** (The Data Lens, solo métricas)
 
 El cómo está en el [README](README.md) y en [`docs/`](docs/). Este archivo dice dónde está el proyecto y qué sigue.
 
@@ -72,7 +72,7 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-11-27 | **T-016, Oddly sin riesgos con YouTube.** Decidido el 27-nov y hecho el 29-nov. (1) Fuera la pista CC-BY de Kevin MacLeod: la cama de fondo la genera `ambient_bed.mjs` y entra al manifiesto con licencia `original`. Una música sin `music.json` queda `unknown` y la puerta la bloquea. (2) Las banderas de transformación se calculan (`lib/transformacion.mjs`) y los clips sueltos `clip_*` quedan bloqueados a propósito. (3) `trend_oddly` sale por `produce_oddly` con `un_hecho` y `tendencia_global`. (4) Tags por nicho (`lib/oddly_tags.mjs`), animales sin `#asmr`, y el canal se presenta como datos de animales (aplicar con `set_oddly_branding.yml`; la marca anterior queda en `channel.anterior.json`). (5) `produccion_24h` ya no cuenta como "sin video" las corridas en tope | T-016 |
 | 2026-12-12 | **Esquema común de experimentos (v1):** contrato JSON, validador y vectores de referencia para portar la lógica a Python sin compartir datos (`docs/ESQUEMA_EXPERIMENTOS.md`, T-024) | — |
 | 2026-12-12 | **Validar demanda antes de producir (apagado por defecto):** `demanda_check.mjs` consulta last30days aislado y sin claves y marca los ángulos sin verificar (`docs/DEMANDA.md`, T-066) | — |
-| 2026-12-21 | **T-037, ffmpeg y ffprobe sin shell.** Los scripts de `pipeline/` llaman a ffmpeg/ffprobe con arreglos de argumentos por `shared/ffmpeg.mjs` (`execFileSync`, sin shell), y `radar_scan` pasa `gh` y `git` igual. Pruebas de argumentos en `tests/ffmpeg_args.test.mjs` y candado en `tests/sin_shell.test.mjs`. `qa_check.probe` ahora recibe un arreglo. Las pruebas de `tests/tope_dia.test.mjs` que lanzan node tienen 30 s de tiempo límite | T-037 |
+| 2026-12-21 | **T-037, ffmpeg y ffprobe sin shell.** Los scripts de `pipeline/` llaman a ffmpeg/ffprobe con arreglos de argumentos por `shared/ffmpeg.mjs` (`execFileSync`, sin shell), y `radar_scan` pasa `gh` y `git` igual. Pruebas de argumentos en `tests/ffmpeg_args.test.mjs` y candado en `tests/sin_shell.test.mjs`. `qa_check.probe` ahora recibe un arreglo. `pipeline/tts_kokoro_simple.py` llama a ffmpeg con `subprocess.run` y arreglo, y el candado también revisa los `.py` de `pipeline/` | T-037 |
 
 ## Qué falta
 
@@ -110,5 +110,5 @@ Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #14
 - **`inventory_cache.json` no es fuente**: lo escribe el bot solo al abrir la app y 7 workflows lo borran a propósito.
 - **Los tests deben usar la forma real de los datos.** En `state.json`, `shorts` es un conteo, no una lista.
 - **Protección de `main`**: rama al día (`strict`) y conversaciones resueltas; CodeQL abre hilos que bloquean el merge.
-- **ffmpeg y ffprobe se llaman solo por `shared/ffmpeg.mjs`.** `tests/sin_shell.test.mjs` falla si vuelve un `execSync` con plantilla o un `shell: true` en `pipeline/` o `shared/`.
+- **ffmpeg y ffprobe se llaman sin shell:** por `shared/ffmpeg.mjs`, con `execFileSync` y arreglo (`ambient_bed.mjs`, `build_compilation.mjs`) o con `subprocess.run` y arreglo (`tts_kokoro_simple.py`). `tests/sin_shell.test.mjs` falla si vuelve un `execSync` con plantilla o un `shell: true` en `pipeline/` o `shared/`, o un `os.system`, `os.popen` o `shell=True` en los `.py` de `pipeline/`.
 - **Los dos canales nunca comparten** estado, credenciales ni agendado.
