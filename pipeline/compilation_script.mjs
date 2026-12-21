@@ -10,6 +10,7 @@ import { TEXT_MODELS } from "./_models.mjs";
 import { genText } from "./llm.mjs";
 import { revisar } from "./lib/titulos.mjs";
 import { promptBlock, QUESTION_TEMPLATES } from "./lib/hook_library.mjs";
+import { hookArmFromIdea, cortarPorPalabra } from "./lib/hook_card.mjs";
 
 const [niche = "satisfying", out = "voicemap.json", variant = "narrado", kind = "video"] = process.argv.slice(2);
 
@@ -132,6 +133,11 @@ async function soloGemini(prompt, valido) {
 // IDEA del plan del cerebro (brain_live): ángulo o brazo de experimento que esta pieza debe respetar.
 const IDEA = (process.env.ODDLY_IDEA || "").trim().slice(0, 300);
 const ideaBlock = IDEA ? `ÁNGULO QUE EL CEREBRO QUIERE PROBAR EN ESTA PIEZA (respétalo; no inventes datos falsos): ${IDEA}\n` : "";
+// Brazo del experimento de gancho (si la idea trae uno): build_compilation apaga la tarjeta
+// de gancho en el brazo "sensory" para no contaminar el par dato-vs-sensorial.
+const HOOK_ARM = hookArmFromIdea(IDEA);
+// Campo opcional del JSON: el texto grande del primer segundo (tarjeta de gancho).
+const HOOK_CARD_FIELD = `"hook_card":"5 palabras o menos en ingles para la pantalla del primer segundo (se lee sin sonido); sin cifras ni datos que no esten en los beats, sin clickbait falso",`;
 
 // Sanea lo que devuelve el modelo antes de escribirlo. Gemini es una fuente de red: su
 // respuesta no es de fiar por definicion, aunque el prompt sea nuestro. Aqui no puede causar
@@ -175,7 +181,7 @@ if (variant === "un_hecho") {
     `Entre 3 y 4 beats, frases CORTISIMAS (el video dura 15-20 segundos). ` +
     `El titulo es una PREGUNTA CONCRETA sobre el sujeto, no una promesa generica. ` +
     `Inspirate en el pool del nicho si encaja: ${pool}. ` +
-    `Devuelve SOLO JSON: {"subject":"el sujeto en una palabra o dos","title":"pregunta concreta en ingles terminada en #Shorts","beats":[{"text":"1 frase corta en ingles","query":"termino stock en ingles DEL MISMO SUJETO","tipo":"intro|clip|reveal"}]}`
+    `Devuelve SOLO JSON: {"subject":"el sujeto en una palabra o dos",${HOOK_CARD_FIELD}"title":"pregunta concreta en ingles terminada en #Shorts","beats":[{"text":"1 frase corta en ingles","query":"termino stock en ingles DEL MISMO SUJETO","tipo":"intro|clip|reveal"}]}`
   );
   if (!scr || !Array.isArray(scr.beats) || !scr.beats.length) {
     console.error("Gemini no devolvio guion de un_hecho");
@@ -198,6 +204,7 @@ if (variant === "un_hecho") {
     title: titulo,
     niche, variant, kind,
     subject: sujeto || null,
+    hook_card: cortarPorPalabra(scr.hook_card), hook_arm: HOOK_ARM,
     defaults: { pause_after: 0.1 },
     transform: { on_screen_insight: true, sound_design: true, narration: true },
     beats,
@@ -220,7 +227,7 @@ if (variant === "puro") {
     `Para cumplir con políticas de transformación (YPP inauthentic content), incluye para cada beat un breve texto o dato en pantalla relevante ("insight") que aporte valor único. ` +
     // Titulo como PREGUNTA: el A/B hook_question_vs_statement la dio ganadora (n16 vs n5, 2026-10-16).
     `El título es una PREGUNTA CONCRETA sobre lo que se ve (p. ej. "Why Does Kinetic Sand Hold Its Shape?", "What Happens When You Cut a Wet Soap Bar?"), sin clickbait falso. ` +
-    `Devuelve SOLO JSON: {"title":"pregunta en inglés sobre lo que se ve${isShort ? ", terminada en #Shorts" : ""}","beats":[{"query":"término stock en inglés","insight":"short text/fact on screen","tipo":"clip"}]}`
+    `Devuelve SOLO JSON: {${HOOK_CARD_FIELD}"title":"pregunta en inglés sobre lo que se ve${isShort ? ", terminada en #Shorts" : ""}","beats":[{"query":"término stock en inglés","insight":"short text/fact on screen","tipo":"clip"}]}`
   );
   const rawBeats = (scr && Array.isArray(scr.beats) && scr.beats.length) ? scr.beats : (nicheCfg.queries || ["satisfying"]).map((q) => ({ query: q, insight: "Satisfying ASMR visual", tipo: "clip" }));
   // El fallback llevaba un titulo FIJO, asi que a partir del segundo video sin Gemini
@@ -233,7 +240,9 @@ if (variant === "puro") {
     return (r && r.title) || "";
   }, { exigirPregunta: true });
   const voicemap = {
-    lang: "en", title, niche, variant, kind, defaults: { pause_after: 0 },
+    lang: "en", title, niche, variant, kind,
+    hook_card: cortarPorPalabra(scr && scr.hook_card), hook_arm: HOOK_ARM,
+    defaults: { pause_after: 0 },
     transform: { on_screen_insight: true, sound_design: true, narration: false },
     beats: rawBeats.slice(0, isShort ? SHORT.max_beats : 16).map((b) => ({ text: b.insight || "", query: (b.query || nicheCfg.queries?.[0] || niche).trim(), tipo: b.tipo || "clip", pause_after: 0 })),
   };
@@ -242,10 +251,12 @@ if (variant === "puro") {
   process.exit(0);
 }
 
-// APRENDIZAJE: los titulos que MAS rinden en este canal (vistas/dia), inyectados por produce_oddly
-// desde el reporte. El guion imita su ESTILO de gancho/estructura (no copia el tema) -> replicar lo top.
+// APRENDIZAJE: un patron SOBRE-REPRESENTADO entre los ganadores del canal (lift >= 1,3 y >= 3
+// ganadores, de channel/auto2/scores.json), armado por pipeline/oddly_learn.mjs en produce_oddly.
+// Ya no son los titulos con mas vistas/dia (eso imitaba lo que es mayoria: falacia de tasa base).
+// Sin patron real llega vacio y el guion usa el prompt base.
 const LEARN = (process.env.ODDLY_LEARN || "").trim();
-const learnBlock = LEARN ? `LO QUE MAS RINDE EN ESTE CANAL (estudia el ESTILO de gancho y estructura de estos ganadores y escribe en ese espiritu; NO copies el tema): ${LEARN}\n` : "";
+const learnBlock = LEARN ? `PATRON SOBRE-REPRESENTADO ENTRE LOS GANADORES DE ESTE CANAL (rinde mas de lo que le tocaria por frecuencia; aplica ese estilo de gancho/estructura, NO copies el tema): ${LEARN}\n` : "";
 
 // "narrado" (la lista) es el brazo de CONTROL del A/B de formato: el bloque no menciona
 // number_list para no empujar el control hacia el otro brazo.
@@ -257,7 +268,7 @@ const prompt =
   `La narración da valor ORIGINAL (dato/curiosidad/comentario), no describe lo obvio. Tono acorde al nicho. ` +
   `El "query" de cada beat es un termino de busqueda de STOCK en ingles (elige de o inspirate en: ${pool}). ` +
   `Devuelve SOLO JSON:\n` +
-  `{"title":"titulo en ingles de alto CTR (sin clickbait falso)${isShort ? " terminado en #Shorts" : ""}","beats":[{"text":"1-2 frases en ingles","query":"termino stock en ingles","tipo":"intro|clip|reveal|cta"}]}\n` +
+  `{${HOOK_CARD_FIELD}"title":"titulo en ingles de alto CTR (sin clickbait falso)${isShort ? " terminado en #Shorts" : ""}","beats":[{"text":"1-2 frases en ingles","query":"termino stock en ingles","tipo":"intro|clip|reveal|cta"}]}\n` +
   (isShort
     ? `Es un SHORT vertical: usa entre ${SHORT.min_beats} y ${SHORT.max_beats} beats. LO ENTRETENIDO manda: alarga (hacia ${SHORT.max_beats}) SOLO si cada clip realmente engancha; si no, corto (hacia ${SHORT.min_beats}). El PRIMER beat engancha en 2s; el ULTIMO es un CTA de 3 palabras a suscribirse. Frases cortisimas, sin relleno.`
     : `Usa 12 a 18 beats. El PRIMER beat engancha; el ULTIMO es un CTA suave a SUSCRIBIRSE. Nada de relleno.`);
@@ -273,6 +284,7 @@ const voicemap = {
   lang: "en",
   title: tituloNarrado,
   niche, variant, kind,
+  hook_card: cortarPorPalabra(scr.hook_card), hook_arm: HOOK_ARM,
   defaults: { pause_after: isShort ? 0.15 : 0.35 },
   beats: scr.beats.map((b) => ({
     text: (b.text || "").trim(),

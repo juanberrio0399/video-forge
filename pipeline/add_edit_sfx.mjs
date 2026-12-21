@@ -5,7 +5,7 @@
 //
 // Uso: node pipeline/add_edit_sfx.mjs <in.mp4> <timing.json> <out.mp4>
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg, armarEntradas } from "../shared/ffmpeg.mjs";
 
 const [inPath, timingPath, outPath] = process.argv.slice(2);
 const keep = () => { if (inPath && outPath && inPath !== outPath) { try { fs.copyFileSync(inPath, outPath); } catch {} } };
@@ -27,16 +27,16 @@ if (!times.length) { keep(); console.log("Sin transiciones útiles -> video igua
 
 try {
   // Un input de whoosh por golpe (rota variantes), adelay al tiempo, volumen sutil, amix con el audio.
-  const ins = [`-i "${inPath}"`]; let fc = ""; const mix = ["[0:a]"];
+  const ins = ["-i", inPath]; let fc = ""; const mix = ["[0:a]"];
   times.forEach((t, i) => {
     const w = whooshes[i % whooshes.length];
-    ins.push(`-i "${w}"`);
+    ins.push(...armarEntradas([w]));
     const ms = Math.round(t * 1000);
     fc += `[${i + 1}:a]adelay=${ms}|${ms},volume=0.22[w${i}];`;
     mix.push(`[w${i}]`);
   });
   fc += `${mix.join("")}amix=inputs=${mix.length}:duration=first:dropout_transition=0:normalize=0[a]`;
-  execSync(`ffmpeg -y ${ins.join(" ")} -filter_complex "${fc}" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 160k "${outPath}"`, { stdio: "ignore" });
+  ffmpeg([...ins, "-filter_complex", fc, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", outPath], { stdio: "ignore" });
   if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 1000) { keep(); console.log("SFX no produjo salida válida -> video igual."); }
   else console.log(`Edición: ${times.length} whooshes CC0 en transiciones -> ${outPath}`);
 } catch (e) { keep(); console.log("SFX de edición falló, dejo el video igual: " + e.message); }

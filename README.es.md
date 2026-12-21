@@ -37,7 +37,7 @@ flowchart LR
 Así va el ciclo de Oddly Loop, el que corre sin mí:
 
 1. **Decidir.** `brain_live.yml` corre cada 2 horas. Lee de R2 lo que el sistema ya sabe, revisa las decisiones cuyo plazo venció contra su propio criterio (`pipeline/lib/ledger.mjs`) y arma el plan de hoy y mañana con `pipeline/lib/lineup.mjs`. Si las cuentas dicen que el volumen no alcanza la meta, pide cambiar de formato, no producir más.
-2. **Producir.** `produce_oddly.yml` escribe el guion (`compilation_script.mjs`, a través de `pipeline/llm.mjs`: Gemini primero y de respaldo Groq, OpenRouter, Workers AI, Cerebras y SambaNova), genera la voz con Kokoro si la variante es narrada, baja de R2 la biblioteca de sonido ASMR y ensambla con `build_compilation.mjs`: clips de Pexels/Pixabay, mezcla de sonido por nicho, grade con LUT y subtítulos.
+2. **Producir.** `produce_oddly.yml` escribe el guion (`compilation_script.mjs`, a través de `pipeline/llm.mjs`: Gemini primero y de respaldo Groq, OpenRouter, Workers AI, Cerebras y SambaNova), genera la voz con Kokoro si la variante es narrada, baja de R2 la biblioteca de sonido ASMR y ensambla con `build_compilation.mjs`: clips de Pexels/Pixabay, mezcla de sonido por nicho, grade con LUT y subtítulos. La pieza abre con una tarjeta de gancho grande (0 a 2,5 s) y, en vertical, los subtítulos esperan a que se vaya; no hay tarjeta en el brazo `sensory` del experimento de gancho ni cuando no hay una frase entera que quepa. El guion narrado solo aprende de un gancho o formato sobre-representado entre los outliers del canal (lift ≥ 1,3 y n ≥ 3, de `channel/auto2/scores.json`; `pipeline/oddly_learn.mjs`).
 3. **Revisar licencias.** `compliance_check.mjs` es una puerta dura: si un clip no está en la lista blanca de `channel/auto2/sources.seed.json`, no se publica nada y me llega un aviso.
 4. **Subir y programar.** `youtube_upload.mjs` sube **privado** con las credenciales `YT2_*` y declara `containsSyntheticMedia: true`. `best_slot.mjs` elige la siguiente franja libre según `best_hours.json` (las horas que mejor le rinden al propio canal), con tope de 2 por hora.
 5. **Medir.** `report_auto2.yml` (cada 2 h) y la cadena diaria (`weekly_stats` → `channel_brain` → `episodes` → `hypotheses` → `retention` → `monetization_report` → `hooks` → `alerts`) escriben las métricas en R2. Eso es lo que lee el cerebro en el paso 1 y lo que muestra la Mini App.
@@ -92,9 +92,9 @@ Hacen falta los secretos de [docs/OPERACION.md](docs/OPERACION.md#secretos-y-var
 | `.github/workflows/` | 84 workflows, uno por paso; se encadenan con `workflow_dispatch` usando el PAT. |
 | `bot/` | Worker de Cloudflare: `/api/*`, la Mini App de Telegram (`/os`, `/cerebro`) y el cron de 30 min que compensa los crons que GitHub se salta. |
 | `radar-bot/` | Worker aparte: la Mini App de Radar (ejecutar → revisar → merge de PRs). |
-| `shared/` | Piezas de UI compartidas por los bots (shell, tokens, la vista unificada de "hoy"). |
+| `shared/` | Piezas de UI compartidas por los bots (shell, tokens, la vista unificada de "hoy") y `ffmpeg.mjs`, el ayudante con el que `pipeline/` llama a ffmpeg/ffprobe sin shell. |
 | `channel/`, `channel/auto2/` | Semillas de The Data Lens y de Oddly Loop (cadencia, lista blanca de fuentes, nichos, branding). El estado vivo está en R2. |
-| `tests/` | Suites de vitest sobre `pipeline/lib/`, el contrato del OS y el bash de los workflows. |
+| `tests/` | Suites de vitest sobre `pipeline/lib/`, el contrato del OS y el bash de los workflows, y el candado `sin_shell.test.mjs`, que falla si vuelven los comandos de ffmpeg armados como texto. |
 | `clipper/` | Recortador local (no nube) de videos CC-BY. **Apagado desde el 2026-10-24**: su filtro de licencia dejaba pasar material ajeno. |
 | `skills/` | Notas de oficio por área (guion, voz, SEO, Shorts, monetización) que alimentan los prompts. |
 | `projects/`, `index.html`, `meta.json`, `hyperframes.json` | Composición HyperFrames del canal principal (HTML → MP4). |

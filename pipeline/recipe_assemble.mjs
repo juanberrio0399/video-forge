@@ -9,7 +9,7 @@
 // Env: PEXELS_API_KEY, PIXABAY_API_KEY (opcionales). Si existe music.mp3 en el cwd, se mezcla.
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { ffmpeg, armarEntradas } from "../shared/ffmpeg.mjs";
 
 const [planPath, timingPath, mediaDir, voicePath, outPath] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -112,7 +112,7 @@ async function makeBeat(i) {
   // 1) Tu medio, si mandaste uno para este beat.
   if (mine && fs.existsSync(mine)) {
     if (isVideo(mine)) {
-      execSync(`ffmpeg -y -stream_loop -1 -i "${mine}" -t ${dur} -vf "${COVER},${GRADE}${sub}" -an -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore" });
+      ffmpeg(["-stream_loop", "-1", "-i", mine, "-t", String(dur), "-vf", `${COVER},${GRADE}${sub}`, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore" });
     } else {
       kenBurns(mine, out, dur, i, sub);
     }
@@ -125,7 +125,7 @@ async function makeBeat(i) {
   if (link) {
     const raw = `${work}/raw${i}.mp4`;
     await dl(link, raw);
-    execSync(`ffmpeg -y -stream_loop -1 -i "${raw}" -t ${dur} -vf "${COVER},${GRADE}${sub}" -an -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore" });
+    ffmpeg(["-stream_loop", "-1", "-i", raw, "-t", String(dur), "-vf", `${COVER},${GRADE}${sub}`, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore" });
     fs.rmSync(raw, { force: true });
     return { out, dur, src: "pexels" };
   }
@@ -142,7 +142,7 @@ function kenBurns(img, out, dur, i, sub) {
   const frames = Math.round(dur * FPS);
   const zin = i % 2 === 0;
   const z = zin ? "min(zoom+0.0009,1.25)" : "if(lte(zoom,1.0),1.25,max(1.001,zoom-0.0009))";
-  execSync(`ffmpeg -y -loop 1 -i "${img}" -t ${dur} -vf "scale=${W * 1.4}:${H * 1.4},zoompan=z='${z}':d=${frames}:s=${W}x${H}:fps=${FPS},${GRADE}${sub}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${out}"`, { stdio: "ignore" });
+  ffmpeg(["-loop", "1", "-i", img, "-t", String(dur), "-vf", `scale=${W * 1.4}:${H * 1.4},zoompan=z='${z}':d=${frames}:s=${W}x${H}:fps=${FPS},${GRADE}${sub}`, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out], { stdio: "ignore" });
 }
 
 // Construye todos los beats en orden.
@@ -162,9 +162,9 @@ if (!parts.length) { console.error("Sin clips -> no puedo armar el reel."); proc
 // Une los clips con transiciones (cadena xfade), como el fondo del canal.
 const silent = `${work}/silent.mp4`;
 if (parts.length === 1) {
-  execSync(`ffmpeg -y -i "${parts[0]}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${silent}"`, { stdio: "inherit" });
+  ffmpeg(["-i", parts[0], "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
 } else {
-  const inputs = parts.map((p) => `-i "${p}"`).join(" ");
+  const inputs = armarEntradas(parts);
   let filter = "", acc = "[0:v]", accLen = durs[0];
   for (let i = 1; i < parts.length; i++) {
     const offset = +(accLen - TD).toFixed(3);
@@ -174,14 +174,14 @@ if (parts.length === 1) {
     accLen = +(accLen + durs[i] - TD).toFixed(3);
   }
   filter = filter.replace(/;$/, "");
-  execSync(`ffmpeg -y ${inputs} -filter_complex "${filter}" -map "${acc}" -r ${FPS} -c:v libx264 -preset veryfast -pix_fmt yuv420p "${silent}"`, { stdio: "inherit" });
+  ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
 }
 
 // Mezcla voz (narracion clonada) + musica suave si hay music.mp3.
 const hasMusic = fs.existsSync("music.mp3");
 if (hasMusic) {
-  execSync(`ffmpeg -y -i "${silent}" -i "${voicePath}" -stream_loop -1 -i music.mp3 -filter_complex "[1:a]volume=1.0[v];[2:a]volume=0.10[m];[v][m]amix=inputs=2:duration=first:dropout_transition=0[a]" -map 0:v -map "[a]" -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "${outPath}"`, { stdio: "inherit" });
+  ffmpeg(["-i", silent, "-i", voicePath, "-stream_loop", "-1", "-i", "music.mp3", "-filter_complex", "[1:a]volume=1.0[v];[2:a]volume=0.10[m];[v][m]amix=inputs=2:duration=first:dropout_transition=0[a]", "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", outPath], { stdio: "inherit" });
 } else {
-  execSync(`ffmpeg -y -i "${silent}" -i "${voicePath}" -map 0:v -map 1:a -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "${outPath}"`, { stdio: "inherit" });
+  ffmpeg(["-i", silent, "-i", voicePath, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", outPath], { stdio: "inherit" });
 }
 console.log(`Reel listo -> ${outPath} (${parts.length} beats, ${W}x${H}, musica=${hasMusic ? "si" : "no"})`);

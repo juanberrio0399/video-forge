@@ -7,6 +7,8 @@
 import fs from "node:fs";
 
 const [videoPath, pkgPath = "publish/package.json"] = process.argv.slice(2);
+// Ensayo (produce_oddly ensayo=yes): no se sube nada, ni siquiera privado.
+if (process.env.ENSAYO === "yes") { console.log("youtube_upload: ENSAYO=yes; no subo el video."); process.exit(0); }
 const { YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN } = process.env;
 
 if (!YT_CLIENT_ID || !YT_CLIENT_SECRET || !YT_REFRESH_TOKEN) {

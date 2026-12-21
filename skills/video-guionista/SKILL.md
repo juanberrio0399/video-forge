@@ -95,6 +95,7 @@ Cada `NARRATION` es el texto EXACTO que dira la voz TTS. Objetivo ~140 WPM.
 - [ ] CTA interno + loop de sesion al final.
 - [ ] Ingles hablado, fluye leido en voz alta, ~140 WPM.
 - [ ] Toda cifra fuerte tiene fuente (URL) en SOURCES.
+- [ ] Si la idea trae `angulos_sin_verificar`, úsalos solo como pista de enfoque; ninguna afirmación entra al gancho sin fuente propia verificada.
 
 ## Errores que matan la retencion
 

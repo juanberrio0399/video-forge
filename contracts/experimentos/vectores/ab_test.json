@@ -1,0 +1,254 @@
+{
+  "schema_version": "1",
+  "modulo": "pipeline/lib/ab_test.mjs",
+  "descripcion": "measure, decide y runExperiment (A/B por cohortes, una variable). Datos inventados.",
+  "casos": [
+    {
+      "nombre": "groupByVariant: agrupa, ignora mature:false y variantes fuera de la lista",
+      "funcion": "groupByVariant",
+      "entrada": [
+        [
+          { "hook_type": "question", "vs_baseline_pct": 50, "mature": true },
+          { "hook_type": "statement", "vs_baseline_pct": -10, "mature": true },
+          { "hook_type": "question", "vs_baseline_pct": 30, "mature": false },
+          { "hook_type": "number", "vs_baseline_pct": 80, "mature": true },
+          { "hook_type": "statement", "vs_baseline_pct": 5 }
+        ],
+        "hook_type",
+        ["question", "statement"]
+      ],
+      "esperado": {
+        "question": [{ "hook_type": "question", "vs_baseline_pct": 50, "mature": true }],
+        "statement": [
+          { "hook_type": "statement", "vs_baseline_pct": -10, "mature": true },
+          { "hook_type": "statement", "vs_baseline_pct": 5 }
+        ]
+      }
+    },
+    {
+      "nombre": "measure: n, media y mediana; null cuenta como 0 (Number(null)); texto y faltante se descartan; grupo vacío",
+      "funcion": "measure",
+      "entrada": [
+        {
+          "question": [
+            { "vs_baseline_pct": 40 },
+            { "vs_baseline_pct": 60 },
+            { "vs_baseline_pct": null },
+            { "vs_baseline_pct": "x" },
+            {}
+          ],
+          "statement": []
+        },
+        "vs_baseline_pct"
+      ],
+      "esperado": {
+        "question": { "n": 3, "mean": 33.3, "median": 40 },
+        "statement": { "n": 0, "mean": 0, "median": null }
+      }
+    },
+    {
+      "nombre": "decide: muestra insuficiente -> RUNNING",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 2, "mean": 80, "median": 80 }, "statement": { "n": 5, "mean": 10, "median": 10 } },
+        { "minPerVariant": 4, "minLift": 20 }
+      ],
+      "esperado": { "verdict": "RUNNING", "reason": "muestra insuficiente (question:2, statement:5 < 4)", "leader": null, "lift": null, "confidence": 0.17 }
+    },
+    {
+      "nombre": "decide: una sola variante -> RUNNING (sin lift ni confidence)",
+      "funcion": "decide",
+      "entrada": [{ "question": { "n": 9, "mean": 80, "median": 80 } }, {}],
+      "esperado": { "verdict": "RUNNING", "reason": "faltan variantes", "leader": null }
+    },
+    {
+      "nombre": "decide: WINNER, gana la primera variante",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 5, "mean": 70, "median": 60 }, "statement": { "n": 5, "mean": 20, "median": 10 } },
+        { "minPerVariant": 4, "minLift": 20 }
+      ],
+      "esperado": { "verdict": "WINNER:question", "leader": "question", "lift": 50, "confidence": 0.33, "reason": "question supera a statement por 50 (>= 20)" }
+    },
+    {
+      "nombre": "decide: WINNER, gana la segunda; confianza por la muestra menor; opts vacío usa 4 y 20",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 5, "mean": 12, "median": 10 }, "statement": { "n": 6, "mean": 35, "median": 40 } },
+        {}
+      ],
+      "esperado": { "verdict": "WINNER:statement", "leader": "statement", "lift": 30, "confidence": 0.33, "reason": "statement supera a question por 30 (>= 20)" }
+    },
+    {
+      "nombre": "decide: INCONCLUSIVE (diferencia menor al mínimo)",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 4, "mean": 30, "median": 15 }, "statement": { "n": 4, "mean": 5, "median": 10 } },
+        { "minPerVariant": 4, "minLift": 20 }
+      ],
+      "esperado": { "verdict": "INCONCLUSIVE", "leader": "question", "lift": 5, "confidence": 0.29, "reason": "diferencia 5 < 20" }
+    },
+    {
+      "nombre": "decide: empate de medianas con minLift por defecto -> INCONCLUSIVE y lidera la primera (>=)",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 4, "mean": 30, "median": 30 }, "statement": { "n": 4, "mean": 99, "median": 30 } },
+        {}
+      ],
+      "esperado": { "verdict": "INCONCLUSIVE", "leader": "question", "lift": 0, "confidence": 0.29, "reason": "diferencia 0 < 20" }
+    },
+    {
+      "nombre": "decide: empate de medianas con minLift 0 -> WINNER de la primera variante",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 4, "mean": 30, "median": 30 }, "statement": { "n": 4, "mean": 99, "median": 30 } },
+        { "minLift": 0 }
+      ],
+      "esperado": { "verdict": "WINNER:question", "leader": "question", "lift": 0, "confidence": 0.29, "reason": "question supera a statement por 0 (>= 0)" }
+    },
+    {
+      "nombre": "decide: lift justo igual al mínimo cuenta como WINNER",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 4, "mean": 1, "median": 40 }, "statement": { "n": 4, "mean": 1, "median": 20 } },
+        {}
+      ],
+      "esperado": { "verdict": "WINNER:question", "leader": "question", "lift": 20, "confidence": 0.29, "reason": "question supera a statement por 20 (>= 20)" }
+    },
+    {
+      "nombre": "decide: mediana null -> se usa la media",
+      "funcion": "decide",
+      "entrada": [
+        { "question": { "n": 4, "mean": 50, "median": null }, "statement": { "n": 4, "mean": 10, "median": null } },
+        {}
+      ],
+      "esperado": { "verdict": "WINNER:question", "leader": "question", "lift": 40, "confidence": 0.29, "reason": "question supera a statement por 40 (>= 20)" }
+    },
+    {
+      "nombre": "runExperiment: filtra por niche y compara solo dentro de él",
+      "funcion": "runExperiment",
+      "entrada": [
+        [
+          { "hook_type": "question", "vs_baseline_pct": 50, "mature": true, "niche": "animales" },
+          { "hook_type": "question", "vs_baseline_pct": 60, "mature": true, "niche": "animales" },
+          { "hook_type": "question", "vs_baseline_pct": 70, "mature": true, "niche": "animales" },
+          { "hook_type": "question", "vs_baseline_pct": 80, "mature": true, "niche": "animales" },
+          { "hook_type": "statement", "vs_baseline_pct": 10, "mature": true, "niche": "animales" },
+          { "hook_type": "statement", "vs_baseline_pct": 20, "mature": true, "niche": "animales" },
+          { "hook_type": "statement", "vs_baseline_pct": 30, "mature": true, "niche": "animales" },
+          { "hook_type": "statement", "vs_baseline_pct": 40, "mature": true, "niche": "animales" },
+          { "hook_type": "question", "vs_baseline_pct": 0, "mature": true, "niche": "espacio" },
+          { "hook_type": "question", "vs_baseline_pct": 0, "mature": true, "niche": "espacio" },
+          { "hook_type": "question", "vs_baseline_pct": 0, "mature": true, "niche": "espacio" },
+          { "hook_type": "question", "vs_baseline_pct": 0, "mature": true, "niche": "espacio" },
+          { "hook_type": "statement", "vs_baseline_pct": 100, "mature": true, "niche": "espacio" },
+          { "hook_type": "statement", "vs_baseline_pct": 100, "mature": true, "niche": "espacio" },
+          { "hook_type": "statement", "vs_baseline_pct": 100, "mature": true, "niche": "espacio" },
+          { "hook_type": "statement", "vs_baseline_pct": 100, "mature": true, "niche": "espacio" }
+        ],
+        { "id": "exp-niche", "variable": "hook_type", "variants": ["question", "statement"], "metric": "vs_baseline_pct", "niche": "animales", "min_per_variant": 4, "min_lift": 20 }
+      ],
+      "esperado": {
+        "id": "exp-niche",
+        "variable": "hook_type",
+        "metric": "vs_baseline_pct",
+        "variants": ["question", "statement"],
+        "niche": "animales",
+        "measured": {
+          "question": { "n": 4, "mean": 65, "median": 65 },
+          "statement": { "n": 4, "mean": 25, "median": 25 }
+        },
+        "verdict": "WINNER:question",
+        "leader": "question",
+        "lift": 40,
+        "confidence": 0.29,
+        "reason": "question supera a statement por 40 (>= 20)"
+      }
+    },
+    {
+      "nombre": "runExperiment: mature:false queda excluido; sin el campo mature cuenta como maduro",
+      "funcion": "runExperiment",
+      "entrada": [
+        [
+          { "hook_type": "question", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "question", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "question", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "question", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "question", "vs_baseline_pct": 10 },
+          { "hook_type": "question", "vs_baseline_pct": 100, "mature": false },
+          { "hook_type": "question", "vs_baseline_pct": 100, "mature": false },
+          { "hook_type": "question", "vs_baseline_pct": 100, "mature": false },
+          { "hook_type": "statement", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "statement", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "statement", "vs_baseline_pct": 10, "mature": true },
+          { "hook_type": "statement", "vs_baseline_pct": 10, "mature": true }
+        ],
+        { "id": "exp-mature", "variable": "hook_type", "variants": ["question", "statement"], "metric": "vs_baseline_pct", "min_per_variant": 4, "min_lift": 20 }
+      ],
+      "esperado": {
+        "id": "exp-mature",
+        "variable": "hook_type",
+        "metric": "vs_baseline_pct",
+        "variants": ["question", "statement"],
+        "niche": null,
+        "measured": {
+          "question": { "n": 5, "mean": 10, "median": 10 },
+          "statement": { "n": 4, "mean": 10, "median": 10 }
+        },
+        "verdict": "INCONCLUSIVE",
+        "leader": "question",
+        "lift": 0,
+        "confidence": 0.29,
+        "reason": "diferencia 0 < 20"
+      }
+    },
+    {
+      "nombre": "runExperiment: sin videos -> RUNNING, niche null, confianza 0",
+      "funcion": "runExperiment",
+      "entrada": [
+        [],
+        { "id": "exp-vacio", "variable": "hook_type", "variants": ["question", "statement"], "metric": "vs_baseline_pct" }
+      ],
+      "esperado": {
+        "id": "exp-vacio",
+        "variable": "hook_type",
+        "metric": "vs_baseline_pct",
+        "variants": ["question", "statement"],
+        "niche": null,
+        "measured": {
+          "question": { "n": 0, "mean": 0, "median": null },
+          "statement": { "n": 0, "mean": 0, "median": null }
+        },
+        "verdict": "RUNNING",
+        "reason": "muestra insuficiente (question:0, statement:0 < 4)",
+        "leader": null,
+        "lift": null,
+        "confidence": 0
+      }
+    },
+    {
+      "nombre": "runExperiment: solo se usan las 2 primeras variantes",
+      "funcion": "runExperiment",
+      "entrada": [
+        [],
+        { "id": "exp-tres", "variable": "hook_type", "variants": ["question", "statement", "number"], "metric": "vs_baseline_pct" }
+      ],
+      "esperado": {
+        "id": "exp-tres",
+        "variable": "hook_type",
+        "metric": "vs_baseline_pct",
+        "variants": ["question", "statement"],
+        "niche": null,
+        "measured": {
+          "question": { "n": 0, "mean": 0, "median": null },
+          "statement": { "n": 0, "mean": 0, "median": null }
+        },
+        "verdict": "RUNNING",
+        "reason": "muestra insuficiente (question:0, statement:0 < 4)",
+        "leader": null,
+        "lift": null,
+        "confidence": 0
+      }
+    }
+  ]
+}

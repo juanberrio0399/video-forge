@@ -1,0 +1,124 @@
+{
+  "schema_version": "1",
+  "modulo": "pipeline/lib/evidence_rules.mjs",
+  "descripcion": "gatherEvidence(episodes, retentionById). Hipótesis global-question-hook. Datos inventados.",
+  "casos": [
+    {
+      "nombre": "sin curvas: no hay evidencia",
+      "funcion": "gatherEvidence",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "Owls sleep a lot" }
+        ],
+        {}
+      ],
+      "esperado": []
+    },
+    {
+      "nombre": "entradas null: no hay evidencia",
+      "funcion": "gatherEvidence",
+      "entrada": [null, null],
+      "esperado": []
+    },
+    {
+      "nombre": "pregunta mejor que la mediana: +1",
+      "funcion": "gatherEvidence",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "Owls sleep a lot" },
+          { "video_id": "vid-003", "title": "Owls fly high" }
+        ],
+        {
+          "vid-001": { "early_drop_pct": 10 },
+          "vid-002": { "early_drop_pct": 30 },
+          "vid-003": { "early_drop_pct": 20 }
+        }
+      ],
+      "esperado": [
+        { "hypothesis_id": "global-question-hook", "direction": 1, "weight": 1, "episode_id": "vid-001", "note": "hook=pregunta · caída inicial 10% vs mediana 20%" }
+      ]
+    },
+    {
+      "nombre": "pregunta peor que la mediana: -1",
+      "funcion": "gatherEvidence",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "Owls sleep a lot" },
+          { "video_id": "vid-003", "title": "Owls fly high" }
+        ],
+        {
+          "vid-001": { "early_drop_pct": 40 },
+          "vid-002": { "early_drop_pct": 30 },
+          "vid-003": { "early_drop_pct": 20 }
+        }
+      ],
+      "esperado": [
+        { "hypothesis_id": "global-question-hook", "direction": -1, "weight": 1, "episode_id": "vid-001", "note": "hook=pregunta · caída inicial 40% vs mediana 30%" }
+      ]
+    },
+    {
+      "nombre": "pregunta igual a la mediana: +1 (comparación <=)",
+      "funcion": "gatherEvidence",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "Owls sleep a lot" },
+          { "video_id": "vid-003", "title": "Owls fly high" }
+        ],
+        {
+          "vid-001": { "early_drop_pct": 20 },
+          "vid-002": { "early_drop_pct": 10 },
+          "vid-003": { "early_drop_pct": 30 }
+        }
+      ],
+      "esperado": [
+        { "hypothesis_id": "global-question-hook", "direction": 1, "weight": 1, "episode_id": "vid-001", "note": "hook=pregunta · caída inicial 20% vs mediana 20%" }
+      ]
+    },
+    {
+      "nombre": "mediana con decimales: el texto de la nota la imprime como 25.5",
+      "funcion": "gatherEvidence",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "Owls sleep a lot" },
+          { "video_id": "vid-003", "title": "Owls fly high" },
+          { "video_id": "vid-004", "title": "Owls hunt at night" }
+        ],
+        {
+          "vid-001": { "early_drop_pct": 10 },
+          "vid-002": { "early_drop_pct": 21 },
+          "vid-003": { "early_drop_pct": 30 },
+          "vid-004": { "early_drop_pct": 35 }
+        }
+      ],
+      "esperado": [
+        { "hypothesis_id": "global-question-hook", "direction": 1, "weight": 1, "episode_id": "vid-001", "note": "hook=pregunta · caída inicial 10% vs mediana 25.5%" }
+      ]
+    },
+    {
+      "nombre": "varias preguntas: una por cada una con curva, en el orden de los episodios; sin curva se omite",
+      "funcion": "gatherEvidence",
+      "entrada": [
+        [
+          { "video_id": "vid-001", "title": "Why do owls sleep" },
+          { "video_id": "vid-002", "title": "How do owls fly" },
+          { "video_id": "vid-003", "title": "Is this normal?" },
+          { "video_id": "vid-004", "title": "Owls sleep a lot" }
+        ],
+        {
+          "vid-001": { "early_drop_pct": 50 },
+          "vid-002": { "early_drop_pct": 10 },
+          "vid-004": { "early_drop_pct": 30 }
+        }
+      ],
+      "esperado": [
+        { "hypothesis_id": "global-question-hook", "direction": -1, "weight": 1, "episode_id": "vid-001", "note": "hook=pregunta · caída inicial 50% vs mediana 30%" },
+        { "hypothesis_id": "global-question-hook", "direction": 1, "weight": 1, "episode_id": "vid-002", "note": "hook=pregunta · caída inicial 10% vs mediana 30%" }
+      ]
+    }
+  ]
+}

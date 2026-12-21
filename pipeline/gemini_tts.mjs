@@ -5,7 +5,7 @@
 // Voces de locutor recomendadas (Google): Charon (informativo), Rasalgethi (informativo),
 // Iapetus (claro), Alnilam (firme), Orus (firme). Default: Charon.
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { ffmpeg } from "../shared/ffmpeg.mjs";
 
 const [textFile, outMp3, voice = "Charon"] = process.argv.slice(2);
 const KEY = process.env.GEMINI_API_KEY;
@@ -43,6 +43,6 @@ for (const m of models) {
 if (!b64) { console.error("Gemini TTS fallo en todos los modelos"); process.exit(1); }
 
 fs.writeFileSync("tts.pcm", Buffer.from(b64, "base64"));
-execSync(`ffmpeg -y -f s16le -ar ${rate} -ac 1 -i tts.pcm -af "loudnorm=I=-14:TP=-1.5" -c:a libmp3lame -b:a 192k "${outMp3}"`, { stdio: "inherit" });
+ffmpeg(["-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", "tts.pcm", "-af", "loudnorm=I=-14:TP=-1.5", "-c:a", "libmp3lame", "-b:a", "192k", outMp3], { stdio: "inherit" });
 fs.rmSync("tts.pcm", { force: true });
 console.log("audio ->", outMp3);
