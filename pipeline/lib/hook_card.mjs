@@ -136,3 +136,15 @@ export function hookCardFilter({ textfile, font, W = 1080, text = "" }) {
     `:x=(w-text_w)/2:y=(h*0.26):text_align=C:line_spacing=10` +
     `:enable='lt(t\\,${T})':alpha='if(lt(t\\,${A})\\,t/${A}\\,if(lt(t\\,${B})\\,1\\,max(0\\,(${T}-t)/${T - B})))'`;
 }
+
+/**
+ * Igual que hookCardFilter pero con UNA línea de texto por archivo (un drawtext por línea, encadenados).
+ * El ffmpeg de los runners dibuja el salto de línea de un textfile como un cuadrito vacío al final de
+ * cada línea ("GRAINS□"); con una línea por drawtext no hay saltos que dibujar.
+ */
+export function hookCardFilterLineas({ textfiles, font, W = 1080, text = "" }) {
+  const fsz = hookCardFontSize(text, W);
+  return textfiles
+    .map((tf, k) => hookCardFilter({ textfile: tf, font, W, text }).replace("y=(h*0.26)", `y=(h*0.26+${k * (fsz + 10)})`))
+    .join(",");
+}

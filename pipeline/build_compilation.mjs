@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { ffmpeg, ffprobeTexto, hasAudio, armarEntradas } from "../shared/ffmpeg.mjs";
 import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
-import { hookCardText, hookCardOn, hookCardFilter, hookCardHasNumber, hookCardLines, hookCardRepiteSubtitulo, hookCardSubtitleWait, hookCardManifestLine } from "./lib/hook_card.mjs";
+import { hookCardText, hookCardOn, hookCardFilter, hookCardFilterLineas, hookCardHasNumber, hookCardLines, hookCardRepiteSubtitulo, hookCardSubtitleWait, hookCardManifestLine } from "./lib/hook_card.mjs";
 import { claveClip, leerUsados, elegir, registrar } from "./lib/clips_usados.mjs";
 
 const [niche, voicemapPath, timingPath, voicePath, outPath, format = "16:9"] = process.argv.slice(2);
@@ -308,9 +308,13 @@ const hookText = hookCardText(vm);
 let hookCard = !!(FONT && hookText && hookCardOn(hookArm));
 let hookVf = "";
 if (hookCard) {
-  const tf = path.resolve(`${work}/hookcard.txt`).replace(/\\/g, "/");
-  fs.writeFileSync(tf, hookCardLines(hookText).join("\n"));
-  hookVf = hookCardFilter({ textfile: tf, font: FONT, W, text: hookText });
+  // Una línea por archivo y un drawtext por línea: un salto de línea dentro del textfile sale como cuadrito.
+  const tfs = hookCardLines(hookText).map((linea, k) => {
+    const tf = path.resolve(`${work}/hookcard${k}.txt`).replace(/\\/g, "/");
+    fs.writeFileSync(tf, linea);
+    return tf;
+  });
+  hookVf = hookCardFilterLineas({ textfiles: tfs, font: FONT, W, text: hookText });
   // Se prueba el filtro en un cuadro negro ANTES de retrasar subtítulos: si falla, no hay tarjeta
   // y los subtítulos salen desde el segundo 0.
   try { ff(["-f", "lavfi", "-i", `color=c=black:s=${W}x${H}:d=0.1`, "-vf", hookVf, "-frames:v", "1", "-f", "null", "-"]); }

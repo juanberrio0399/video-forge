@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { HOOK_PAIRS } from "../pipeline/lib/oddly_goal.mjs";
-import { hookArmFromIdea, hookCardOn, hookCardText, hookCardFilter, hookCardHasNumber, hookCardFontSize, hookCardLines, hookCardNumbersBacked, hookCardRepiteSubtitulo, hookCardSubtitleWait, cortarPorPalabra, hookCardManifestLine, HOOK_CARD_MAX } from "../pipeline/lib/hook_card.mjs";
+import { hookArmFromIdea, hookCardOn, hookCardText, hookCardFilter, hookCardFilterLineas, hookCardHasNumber, hookCardFontSize, hookCardLines, hookCardNumbersBacked, hookCardRepiteSubtitulo, hookCardSubtitleWait, cortarPorPalabra, hookCardManifestLine, HOOK_CARD_MAX } from "../pipeline/lib/hook_card.mjs";
 
 const par = HOOK_PAIRS.find((p) => p.id === "dato-vs-sensorial");
 
@@ -205,5 +205,17 @@ describe("hookCardFilter", () => {
     expect(hookCardFontSize("A".repeat(32), 1080)).toBeLessThan(hookCardFontSize("A".repeat(32), 1920));
     expect(hookCardFontSize("HI", 1080)).toBe(80);
     expect(hookCardFontSize("A".repeat(32), 1080)).toBeGreaterThanOrEqual(42);
+  });
+});
+
+describe("hookCardFilterLineas", () => {
+  it("un drawtext por linea, cada una mas abajo, sin saltos de linea en el filtro", () => {
+    const f = hookCardFilterLineas({ textfiles: ["w/h0.txt", "w/h1.txt"], font: "/f.ttf", W: 1080, text: "100,000 GRAINS PER SECOND" });
+    expect(f.match(/drawtext=/g)).toHaveLength(2);
+    expect(f).toContain("textfile='w/h0.txt'");
+    expect(f).toContain("textfile='w/h1.txt'");
+    expect(f).toContain("y=(h*0.26+0)");
+    expect(f).toMatch(/y=\(h\*0\.26\+[1-9]\d*\)/);
+    expect(f).not.toContain("\n");
   });
 });
