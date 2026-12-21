@@ -73,6 +73,7 @@ La fuente de verdad del estado es **R2**, no el repo: `channel/auto2/state.json`
 | 2026-12-12 | **Esquema común de experimentos (v1):** contrato JSON, validador y vectores de referencia para portar la lógica a Python sin compartir datos (`docs/ESQUEMA_EXPERIMENTOS.md`, T-024) | — |
 | 2026-12-12 | **Validar demanda antes de producir (apagado por defecto):** `demanda_check.mjs` consulta last30days aislado y sin claves y marca los ángulos sin verificar (`docs/DEMANDA.md`, T-066) | — |
 | 2026-12-21 | **T-037, ffmpeg y ffprobe sin shell.** Los scripts de `pipeline/` llaman a ffmpeg/ffprobe con arreglos de argumentos por `shared/ffmpeg.mjs` (`execFileSync`, sin shell), y `radar_scan` pasa `gh` y `git` igual. Pruebas de argumentos en `tests/ffmpeg_args.test.mjs` y candado en `tests/sin_shell.test.mjs`. `qa_check.probe` ahora recibe un arreglo. `pipeline/tts_kokoro_simple.py` llama a ffmpeg con `subprocess.run` y arreglo, y el candado también revisa los `.py` de `pipeline/` | T-037 |
+| 2026-12-13 | Oddly: tarjeta de gancho 0–2,5 s atada al experimento (apagada en `sensory`; en 9:16 los subtítulos esperan a que se vaya; sin frase entera que quepa, no hay tarjeta); el guion aprende solo de patrones con lift ≥ 1,3 y n ≥ 3, no del top por vistas/día | T-017 |
 
 ## Qué falta
 
@@ -98,6 +99,9 @@ Ya cerrados desde la versión anterior de este plan: #151, #153, #143, #145, #14
 
 **Depende de Juan**
 - Correr un corto de punta a punta (por ejemplo `build_short`) y comprobar que sale igual; revisar CodeQL en el PR.
+- Corrida privada de `produce_oddly` (`publish=no`) para revisar la tarjeta de gancho a 1,0 s y 3,0 s y el manifiesto.
+- En el brazo `sensory` el subtítulo del beat 1 sigue saliendo desde el segundo 0: decidir si también se oculta (la revisión creativa recomienda ocultarlo).
+- En la corrida privada, mirar en el log de Actions (paso «Ensamblar la compilacion») la línea `Manifiesto gancho:`; el archivo `compilation_manifest.json` se pierde con el runner. Trae `hook_card`, `hook_arm`, el texto y `hook_card_delayed_subtitles`: con `hidden: true` el clip acabó antes de 2,5 s y ese subtítulo no llegó a salir. Con brazo `data`, `hook_card_has_number: false` quiere decir que la tarjeta salió sin número.
 - Decidir qué pasa con The Data Lens tras el clipping: reactivar, dejar solo métricas o cerrar.
 - Encender los largos si algún día se quieren: `channel/largos.json` → `"activo": true`.
 

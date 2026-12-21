@@ -170,9 +170,12 @@ if (prevToday && prevToday.date === today.date) diffLineups(prevToday, today).fo
 const pick = pickToProduce([today, tomorrow], now, { max: 3, minLeadHours: 3, maxLeadHours: 40 });
 const lines = [];
 for (const it of pick) {
+  // El texto del brazo va PRIMERO: el corte de 280 caracteres no lo puede borrar. compilation_script
+  // lo reconoce dentro de la idea (hookArmFromIdea) y deja `hook_arm` en el voicemap, con el que
+  // build_compilation apaga la tarjeta de gancho en el brazo sensorial.
   const ideaParts = [];
-  if (it.idea) ideaParts.push(it.idea.text);
   if (it.experiment && experiment && experiment.arm_text[it.experiment.arm]) ideaParts.push(experiment.arm_text[it.experiment.arm]);
+  if (it.idea) ideaParts.push(it.idea.text);
   const idea = ideaParts.join(" · ").replace(/[|\n\r]/g, " ").slice(0, 280);
   lines.push([it.niche, it.variant || "narrado", it.slot_utc, idea].join("|"));
   claims.push({ slot_utc: it.slot_utc, niche: it.niche, claimed_at: new Date(now).toISOString() });

@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import { ffmpeg, ffprobeTexto, hasAudio, armarEntradas } from "../shared/ffmpeg.mjs";
 import { entradaMusica } from "./lib/musica.mjs";
 import { banderas, hayGuion } from "./lib/transformacion.mjs";
+import { hookCardText, hookCardOn, hookCardFilter, hookCardFilterLineas, hookCardHasNumber, hookCardLines, hookCardRepiteSubtitulo, hookCardSubtitleWait, hookCardManifestLine } from "./lib/hook_card.mjs";
+import { claveClip, leerUsados, elegir, registrar } from "./lib/clips_usados.mjs";
 
 const [niche, voicemapPath, timingPath, voicePath, outPath, format = "16:9"] = process.argv.slice(2);
 const PEXELS = process.env.PEXELS_API_KEY || "";
@@ -92,44 +94,79 @@ function ff(args) {
   catch (e) { const err = (e.stderr ? e.stderr.toString() : "").trim().split("\n").filter(Boolean).slice(-3).join(" | "); throw new Error("ffmpeg: " + (err || (e.message || "").split("\n")[0])); }
 }
 
-// Fuentes LEGALES (licencia comercial). Cada una devuelve {url, source, license}.
-async function pexels(q) {
-  if (!PEXELS) return null;
-  try {
-    const orient = W >= H ? "landscape" : "portrait";
-    // size=large -> Full HD/4K (antes "medium" traia clips chicos que se agrandaban = borroso).
-    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=${orient}&size=large&per_page=15`, { headers: { Authorization: PEXELS } });
-    if (!r.ok) return null;
-    const j = await r.json();
-    for (const v of (j.videos || []).sort(() => Math.random() - 0.5)) {
-      const files = (v.video_files || []).filter((f) => f.file_type === "video/mp4" && f.width && f.height);
-      if (!files.length) continue;
-      // Elige el clip que CUBRE el frame (w>=W && h>=H) SIN upscale; el mas chico que cubra (menos downscale).
-      // Si ninguno cubre, el mas grande disponible (el menor upscale posible).
-      const cover = files.filter((f) => f.width >= W && f.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
-      const f = cover[0] || files.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      if (f) return { url: f.link, source: "pexels", license: "pexels" };
-    }
-  } catch {}
-  return null;
+// MEMORIA DE CLIPS USADOS (channel/auto2/clips_usados.json en R2, la baja el workflow). Sin ella
+// varios Shorts repetían los mismos clips. Si falta o está rota, arranca vacía: nunca tumba la producción.
+const USADOS_IN = process.env.CLIPS_USADOS || "clips_usados.json";
+const usados = (() => { try { return leerUsados(fs.readFileSync(USADOS_IN, "utf8")); } catch { return {}; } })();
+const enEsteVideo = new Set(); // clips que SÍ quedaron en el video (van a la memoria)
+const intentados = new Set();  // todo lo elegido en esta corrida, aunque falle la descarga (no se repite)
+const stats = { nuevos: 0, rechazados: 0, reusados: 0 };
+console.log(`Memoria de clips: ${Object.keys(usados).length} ya usados (${USADOS_IN}).`);
+
+// Fuentes LEGALES (licencia comercial). Cada una devuelve CANDIDATOS {id, text, url, source, license};
+// getClip elige con la memoria + el filtro (lib/clips_usados.mjs).
+async function pexelsPage(q, page) {
+  if (!PEXELS) return [];
+  const orient = W >= H ? "landscape" : "portrait";
+  // size=large -> Full HD/4K (antes "medium" traia clips chicos que se agrandaban = borroso).
+  const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&orientation=${orient}&size=large&per_page=15${page > 1 ? `&page=${page}` : ""}`, { headers: { Authorization: PEXELS } });
+  if (!r.ok) return [];
+  const j = await r.json();
+  const out = [];
+  for (const v of (j.videos || [])) {
+    const files = (v.video_files || []).filter((f) => f.file_type === "video/mp4" && f.width && f.height);
+    if (!files.length || v.id == null) continue;
+    // Elige el clip que CUBRE el frame (w>=W && h>=H) SIN upscale; el mas chico que cubra (menos downscale).
+    // Si ninguno cubre, el mas grande disponible (el menor upscale posible).
+    const cover = files.filter((f) => f.width >= W && f.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
+    const f = cover[0] || files.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    // text = slug de la página (p. ej. ".../video/hands-cutting-soap-123/"): es lo que describe el clip.
+    if (f && f.link) out.push({ id: v.id, text: v.url || "", url: f.link, source: "pexels", license: "pexels" });
+  }
+  return out;
 }
-async function pixabay(q) {
-  if (!PIXABAY) return null;
-  try {
-    const r = await fetch(`https://pixabay.com/api/videos/?key=${PIXABAY}&q=${encodeURIComponent(q)}&per_page=15`);
-    if (!r.ok) return null;
-    const j = await r.json();
-    for (const h of (j.hits || []).sort(() => Math.random() - 0.5)) {
-      const cands = ["large", "medium", "small"].map((k) => (h.videos || {})[k]).filter((v) => v && v.url && v.width && v.height);
-      if (!cands.length) continue;
-      const cover = cands.filter((v) => v.width >= W && v.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
-      const f = cover[0] || cands.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      if (f && f.url) return { url: f.url, source: "pixabay", license: "pixabay" };
-    }
-  } catch {}
-  return null;
+async function pixabayCands(q) {
+  if (!PIXABAY) return [];
+  // La URL lleva la llave (key=): nunca se imprime ni se guarda; a la memoria solo va fuente:id.
+  const r = await fetch(`https://pixabay.com/api/videos/?key=${PIXABAY}&q=${encodeURIComponent(q)}&per_page=15`);
+  if (!r.ok) return [];
+  const j = await r.json();
+  const cands = [];
+  for (const h of (j.hits || [])) {
+    const vs = ["large", "medium", "small"].map((k) => (h.videos || {})[k]).filter((v) => v && v.url && v.width && v.height);
+    if (!vs.length || h.id == null) continue;
+    const cover = vs.filter((v) => v.width >= W && v.height >= H).sort((a, b) => a.width * a.height - b.width * b.height);
+    const f = cover[0] || vs.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    if (f && f.url) cands.push({ id: h.id, text: h.tags || "", url: f.url, source: "pixabay", license: "pixabay" });
+  }
+  return cands;
 }
-async function getClip(q) { return (await pexels(q)) || (await pixabay(q)); }
+const seguro = (p) => p.catch(() => []); // una fuente caída no tumba el clip
+
+// Orden: clip NUEVO de Pexels (pág. 1, y una vez la pág. 2) -> clip NUEVO de Pixabay -> recién ahí
+// se reusa el que lleva más tiempo sin salir. Así la memoria nunca deja un beat sin clip.
+async function getClip(q) {
+  let rechazados = 0;
+  const probar = (cands, permitirReuso, minAfinidad = 0) => {
+    const r = elegir(cands, usados, intentados, q, { permitirReuso, minAfinidad });
+    rechazados = r.rechazados; // del último intento (que incluye a los anteriores al reusar)
+    return r.elegido;
+  };
+  // 1) nuevo Y del tema (con palabras de la consulta): pág. 1 -> pág. 2 -> Pixabay.
+  const p1 = await seguro(pexelsPage(q, 1));
+  let got = probar(p1, false, 1);
+  const p2 = !got && p1.length ? await seguro(pexelsPage(q, 2)) : [];
+  if (!got && p2.length) got = probar([...p1, ...p2], false, 1);
+  const px = !got ? await seguro(pixabayCands(q)) : [];
+  if (!got && px.length) got = probar([...p1, ...p2, ...px], false, 1);
+  // 2) respaldo: nuevo aunque no traiga palabras de la consulta; 3) último recurso: reusar el más viejo.
+  const todos = [...p1, ...p2, ...px];
+  if (!got) got = probar(todos, false, 0);
+  if (!got) got = probar(todos, true, 0);
+  stats.rechazados += rechazados;
+  if (got) intentados.add(claveClip(got.source, got.id));
+  return got;
+}
 
 // --- EFECTOS ASMR curados (Freesound, solo CC0 = uso comercial libre, sin atribución) ---
 // Garantiza los "sonidos de ASMR que se ven en redes" sin depender de que el clip de stock
@@ -262,12 +299,36 @@ function wrap(t, per, maxLineas = 3) {
   }
   return L.slice(0, maxLineas).join("\n");
 }
-function subFilter(i, text) {
+// TARJETA DE GANCHO (0-2,5 s): texto grande que se lee sin sonido. Se decide antes de armar los
+// clips porque, mientras está en pantalla, los subtítulos esperan (en 9:16 todos; en 16:9 solo el
+// que la repite). Se apaga en el brazo "sensory" del experimento dato-vs-sensorial, que abre sin
+// texto. El texto va a ffmpeg solo por textfile + expansion=none.
+const hookArm = vm.hook_arm || null;
+const hookText = hookCardText(vm);
+let hookCard = !!(FONT && hookText && hookCardOn(hookArm));
+let hookVf = "";
+if (hookCard) {
+  // Una línea por archivo y un drawtext por línea: un salto de línea dentro del textfile sale como cuadrito.
+  const tfs = hookCardLines(hookText).map((linea, k) => {
+    const tf = path.resolve(`${work}/hookcard${k}.txt`).replace(/\\/g, "/");
+    fs.writeFileSync(tf, linea);
+    return tf;
+  });
+  hookVf = hookCardFilterLineas({ textfiles: tfs, font: FONT, W, text: hookText });
+  // Se prueba el filtro en un cuadro negro ANTES de retrasar subtítulos: si falla, no hay tarjeta
+  // y los subtítulos salen desde el segundo 0.
+  try { ff(["-f", "lavfi", "-i", `color=c=black:s=${W}x${H}:d=0.1`, "-vf", hookVf, "-frames:v", "1", "-f", "null", "-"]); }
+  catch (e) { console.warn(`[tarjeta de gancho] el drawtext no corre (${e.message}); sigo sin tarjeta.`); hookCard = false; }
+}
+const delayedSubs = []; // qué subtítulos esperaron a la tarjeta (queda en el manifiesto)
+
+function subFilter(i, text, wait = 0) {
   if (!FONT || !text) return "";
   const tf = path.resolve(`${work}/sub${i}.txt`).replace(/\\/g, "/");
   fs.writeFileSync(tf, wrap(text, W >= H ? 40 : 22));
   const fs2 = W >= H ? 40 : 52, y = W >= H ? "h-180" : "h-460";
-  return `,drawtext=fontfile='${FONT}':textfile='${tf}':fontcolor=white:fontsize=${fs2}:line_spacing=8:box=1:boxcolor=black@0.55:boxborderw=22:x=(w-text_w)/2:y=${y}`;
+  const espera = wait > 0 ? `:enable='gte(t\\,${wait})'` : "";
+  return `,drawtext=fontfile='${FONT}':textfile='${tf}':fontcolor=white:fontsize=${fs2}:line_spacing=8:box=1:boxcolor=black@0.55:boxborderw=22:x=(w-text_w)/2:y=${y}${espera}`;
 }
 async function makeClip(i) {
   const dur = +(durOf(i) + TD).toFixed(2);
@@ -277,7 +338,13 @@ async function makeClip(i) {
   if (!got) return null;
   const raw = `${work}/raw${i}.mp4`;
   await dl(got.url, raw);
-  const vf = `${COVER},${NGRADE}${subFilter(i, beats[i].text || beats[i].subtitle)}`;
+  const text = beats[i].text || beats[i].subtitle;
+  // Dónde arranca este clip en el video final (cada xfade lo adelanta TD).
+  const inicio = durs.reduce((a, b) => a + b, 0) - durs.length * TD;
+  const wait = hookCard && FONT && text
+    ? hookCardSubtitleWait({ inicio, vertical: H > W, repite: !durs.length && hookCardRepiteSubtitulo(hookText, text) })
+    : 0;
+  const vf = `${COVER},${NGRADE}${subFilter(i, text, wait)}`;
   if (profile.keepAudio) {
     // Nichos de SONIDO (ASMR/relax): conservamos el audio original del clip. Si el clip no
     // trae audio, le ponemos silencio para que todos los clips tengan pista (join uniforme).
@@ -290,20 +357,40 @@ async function makeClip(i) {
     ff(["-stream_loop", "-1", "-i", raw, "-t", String(dur), "-vf", vf, "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", out]);
   }
   fs.rmSync(raw, { force: true });
-  manifest.clips.push({ clip_id: `clip${i}`, source: got.source, license: got.license, url: got.url, query: q });
+  if (wait > 0) delayedSubs.push({ clip: i, wait, hidden: wait >= dur }); // hidden: el clip acaba antes
+  // El clip ya quedó en el video: cuenta para la memoria (y para no repetirlo en ESTE video).
+  const clip_key = claveClip(got.source, got.id);
+  enEsteVideo.add(clip_key);
+  if (got.reusado) stats.reusados++; else stats.nuevos++;
+  manifest.clips.push({ clip_id: `clip${i}`, source: got.source, license: got.license, url: got.url, query: q, clip_key, ...(got.reusado ? { reusado: true } : {}) });
   return { out, dur };
 }
 
-const parts = [], durs = [];
+const parts = [], durs = [], ids = [];
 for (let i = 0; i < beats.length; i++) {
   if (isShort && durs.reduce((a, b) => a + b, 0) > SHORT_CAP) { console.log(`  (short) tope de ${SHORT_CAP}s alcanzado, corto en ${durs.length} clips`); break; }
-  try { const r = await makeClip(i); if (r) { parts.push(path.resolve(r.out).replace(/\\/g, "/")); durs.push(r.dur); console.log(`  clip ${i} ${r.dur}s`); } }
+  try { const r = await makeClip(i); if (r) { parts.push(path.resolve(r.out).replace(/\\/g, "/")); durs.push(r.dur); ids.push(`clip${i}`); console.log(`  clip ${i} ${r.dur}s`); } }
   catch (e) { console.log(`  error clip ${i}: ${e.message}`); }
+}
+// Tiempo de cada clip en el video final (start y dur, en s), para que la revisión visual mire el centro real
+// de cada clip aunque duren distinto. Cada clip se traslapa TD con el siguiente (xfade).
+{
+  let acc = 0;
+  ids.forEach((id, k) => {
+    const c = manifest.clips.find((x) => x.clip_id === id);
+    if (c) { c.start = +acc.toFixed(2); c.dur = +(durs[k] - (k < durs.length - 1 ? TD : 0)).toFixed(2); }
+    acc += durs[k] - TD;
+  });
 }
 // La musica de fondo entra al manifiesto como un material mas (lib/musica.mjs): la puerta de
 // compliance revisa su licencia. Sin music.json queda "unknown" y la puerta bloquea.
 const usaMusica = profile.music > 0 && fs.existsSync("music.mp3");
 if (usaMusica) { const mu = entradaMusica("."); if (mu) manifest.clips.push(mu); }
+// Memoria actualizada (local). El workflow la mezcla con la de R2 (unir) y la sube a channel/auto2/.
+try { fs.writeFileSync("clips_usados_new.json", JSON.stringify(registrar(usados, [...enEsteVideo]))); }
+catch (e) { console.log("  (aviso) no pude escribir clips_usados_new.json: " + e.message); }
+console.log(`Clips: ${stats.nuevos} nuevos, ${stats.rechazados} rechazados por filtro, ${stats.reusados} reusados.`);
+if (stats.reusados) console.log(`::warning title=Oddly reusó clips::${stats.reusados} clip(s) reusado(s): no quedaban clips nuevos para alguna consulta.`);
 if (!parts.length) {
   // Se deja el manifiesto (sin transformación) para poder ver qué se intentó; la corrida para aquí.
   manifest.transform = banderas({ voz: 0, clips: 0, guion: false, camaSonido: false });
@@ -311,11 +398,14 @@ if (!parts.length) {
   console.error("Sin clips (¿faltan API keys de stock?) -> no armo la compilación."); process.exit(1);
 }
 
-// Unir con transiciones (xfade).
+// La tarjeta se quema sobre el video ya unido (no por clip).
+// Unir con transiciones (xfade) y, si toca, quemar la tarjeta encima.
 const silent = `${work}/silent.mp4`;
-if (parts.length === 1) {
-  ffmpeg(["-i", parts[0], "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
-} else {
+function unir(conTarjeta) {
+  if (parts.length === 1) {
+    ffmpeg(["-i", parts[0], ...(conTarjeta ? ["-vf", hookVf] : []), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
+    return;
+  }
   const inputs = armarEntradas(parts);
   let filter = "", acc = "[0:v]", accLen = durs[0];
   for (let i = 1; i < parts.length; i++) {
@@ -323,9 +413,32 @@ if (parts.length === 1) {
     filter += `${acc}[${i}:v]xfade=transition=${tr}:duration=${TD}:offset=${offset}[v${i}];`;
     acc = `[v${i}]`; accLen = +(accLen + durs[i] - TD).toFixed(3);
   }
+  if (conTarjeta) { filter += `${acc}${hookVf}[vh];`; acc = "[vh]"; }
   filter = filter.replace(/;$/, "");
   ffmpeg([...inputs, "-filter_complex", filter, "-map", acc, "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", silent], { stdio: "inherit" });
 }
+try { unir(hookCard); }
+catch (e) {
+  if (!hookCard) throw e;
+  // La tarjeta nunca tumba el video: se rehace la unión sin ella y se sigue.
+  console.warn(`[tarjeta de gancho] el drawtext falló (${(e.message || "").split("\n")[0]}); rehago la unión sin tarjeta.`);
+  hookCard = false;
+  unir(false);
+}
+// El aviso va DESPUÉS de unir: antes podía anunciar una tarjeta que el respaldo quitaba.
+console.log(hookCard
+  ? `  Tarjeta de gancho: "${hookText}"${hookArm ? ` (brazo ${hookArm})` : ""}`
+  : `  Sin tarjeta de gancho (${!hookCardOn(hookArm) ? "brazo sensorial del experimento" : !FONT ? "sin fuente" : !hookText ? "sin texto" : "el drawtext falló"})`);
+manifest.transform = { ...(manifest.transform || {}), hook_card: hookCard };
+manifest.hook_arm = hookArm;
+manifest.hook_card_delayed_subtitles = delayedSubs;
+if (hookCard) manifest.hook_card_text = hookText;
+if (hookCard && hookArm === "data" && !hookCardHasNumber(hookText)) {
+  console.warn(`[tarjeta de gancho] brazo "data" pero el texto no trae número: "${hookText}"`);
+  manifest.hook_card_has_number = false;
+}
+fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
+console.log(hookCardManifestLine(manifest));
 
 // Ambiente = audio ORIGINAL de los clips (solo nichos de sonido: ASMR/relax). Lo unimos
 // con acrossfade (misma duración TD que el xfade de video) para que quede en sync.
@@ -388,6 +501,7 @@ if (!mix.length) {
 // banderas de transformación salen de lo que se hizo, no de lo que se pensaba hacer.
 const vozSeg = durVoz();
 manifest.transform = banderas({ voz: vozSeg, clips: parts.length, guion: hayGuion(beats), camaSonido: camaReal && !!ambient && profile.amb > 0 });
+manifest.transform.hook_card = hookCard; // la tarjeta no es una bandera de transformación: se conserva tras recalcularlas
 fs.writeFileSync("compilation_manifest.json", JSON.stringify(manifest, null, 2));
 console.log(`Transformación calculada: ${JSON.stringify(manifest.transform)} (voz ${vozSeg.toFixed(1)}s, ${parts.length} clips)`);
 console.log(`Compilación lista -> ${outPath} (${parts.length} clips ${format}, nicho ${niche}, ${hasVoice ? "narrado" : "SIN voz / ASMR puro"}). Manifiesto: compilation_manifest.json`);
